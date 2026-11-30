@@ -145,6 +145,7 @@
 }
 
 .d2h-file-wrapper {
+  position: relative;
   border: 1px solid var(--d2h-border-color);
   border-radius: 3px;
   margin-bottom: 1em;
