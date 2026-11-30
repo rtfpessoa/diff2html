@@ -3,160 +3,188 @@
  * Used to highlight selected html elements using context
  */
 
-import { HighlightResult } from 'highlight.js';
+const spanStart = '<span class="';
 
-/* Utility functions */
-
-function escapeHTML(value: string): string {
-  return value.replace(/&/gm, '&amp;').replace(/</gm, '&lt;').replace(/>/gm, '&gt;');
-}
-
-function tag(node: Node): string {
-  return node.nodeName.toLowerCase();
-}
-
-/* Stream merging */
-
-type NodeEvent = {
-  event: 'start' | 'stop';
-  offset: number;
-  node: Node;
-};
-
-export function nodeStream(node: Node): NodeEvent[] {
-  const result: NodeEvent[] = [];
-
-  const nodeStream = (node: Node, offset: number): number => {
-    for (let child = node.firstChild; child; child = child.nextSibling) {
-      if (child.nodeType === 3 && child.nodeValue !== null) {
-        offset += child.nodeValue.length;
-      } else if (child.nodeType === 1) {
-        result.push({
-          event: 'start',
-          offset: offset,
-          node: child,
-        });
-        offset = nodeStream(child, offset);
-        // Prevent void elements from having an end tag that would actually
-        // double them in the output. There are more void elements in HTML
-        // but we list only those realistically expected in code display.
-        if (!tag(child).match(/br|hr|img|input/)) {
-          result.push({
-            event: 'stop',
-            offset: offset,
-            node: child,
-          });
-        }
-      }
-    }
-    return offset;
-  };
-
-  nodeStream(node, 0);
-
-  return result;
-}
-
-export function mergeStreams(original: NodeEvent[], highlighted: NodeEvent[], value: string): string {
-  let processed = 0;
-  let result = '';
-  const nodeStack = [];
-
-  function isElement(arg?: unknown): arg is Element {
-    return arg !== null && (arg as Element)?.attributes !== undefined;
-  }
-
-  function selectStream(): NodeEvent[] {
-    if (!original.length || !highlighted.length) {
-      return original.length ? original : highlighted;
-    }
-    if (original[0].offset !== highlighted[0].offset) {
-      return original[0].offset < highlighted[0].offset ? original : highlighted;
-    }
-
-    /*
-       To avoid starting the stream just before it should stop the order is
-       ensured that original always starts first and closes last:
-       if (event1 == 'start' && event2 == 'start')
-       return original;
-       if (event1 == 'start' && event2 == 'stop')
-       return highlighted;
-       if (event1 == 'stop' && event2 == 'start')
-       return original;
-       if (event1 == 'stop' && event2 == 'stop')
-       return highlighted;
-       ... which is collapsed to:
-       */
-    return highlighted[0].event === 'start' ? original : highlighted;
-  }
-
-  function open(node: Node): void {
-    if (!isElement(node)) {
-      throw new Error('Node is not an Element');
-    }
-
-    result += `<${tag(node)} ${Array<Attr>()
-      .map.call(node.attributes, attr => `${attr.nodeName}="${escapeHTML(attr.value).replace(/"/g, '&quot;')}"`)
-      .join(' ')}>`;
-  }
-
-  function close(node: Node): void {
-    result += '</' + tag(node) + '>';
-  }
-
-  function render(event: NodeEvent): void {
-    (event.event === 'start' ? open : close)(event.node);
-  }
-
-  while (original.length || highlighted.length) {
-    let stream = selectStream();
-    result += escapeHTML(value.substring(processed, stream[0].offset));
-    processed = stream[0].offset;
-    if (stream === original) {
-      /*
-         On any opening or closing tag of the original markup we first close
-         the entire highlighted node stack, then render the original tag along
-         with all the following original tags at the same offset and then
-         reopen all the tags on the highlighted stack.
-         */
-      nodeStack.reverse().forEach(close);
-      do {
-        render(stream.splice(0, 1)[0]);
-        stream = selectStream();
-      } while (stream === original && stream.length && stream[0].offset === processed);
-      nodeStack.reverse().forEach(open);
+// Check the raw token grammar before the HTML parser can repair or discard invalid markup.
+export function isHighlightMarkup(value: string): boolean {
+  let depth = 0;
+  for (let tag = value.indexOf('<'); tag !== -1;) {
+    const next = value.indexOf('<', tag + 1);
+    if (value.startsWith('</span>', tag)) {
+      if (--depth < 0) return false;
     } else {
-      if (stream[0].event === 'start') {
-        nodeStack.push(stream[0].node);
+      if (!value.startsWith(spanStart, tag)) return false;
+      const quote = value.indexOf('"', tag + spanStart.length);
+      if (quote === -1 || value[quote + 1] !== '>' || (next !== -1 && next < quote)) return false;
+      depth++;
+    }
+    tag = next;
+  }
+  return depth === 0;
+}
+
+type NodeEvent<T = Node> = { event: 'start' | 'stop'; offset: number; node: T };
+
+export function nodeStream(root: Node, emitted?: WeakSet<Node>): NodeEvent[] {
+  const events: NodeEvent[] = [];
+  let offset = 0;
+  function visit(node: Node): void {
+    for (let child = node.firstChild; child !== null; child = child.nextSibling) {
+      if (child.nodeType === 3) {
+        offset += child.nodeValue!.length;
       } else {
-        nodeStack.pop();
+        const authored = !emitted?.has(child);
+        if (authored) events.push({ event: 'start', offset, node: child });
+        visit(child);
+        if (authored) events.push({ event: 'stop', offset, node: child });
       }
-      render(stream.splice(0, 1)[0]);
+    }
+  }
+  visit(root);
+  return events;
+}
+
+export function splitHighlightedLines<T>(
+  lines: string[],
+  text: string,
+  events: NodeEvent<T>[],
+): NodeEvent<T>[][] | null {
+  if (lines.join('\n') !== text) return null;
+  const result: NodeEvent<T>[][] = [];
+  const stack: T[] = [];
+  let cursor = 0;
+  let start = 0;
+  for (const line of lines) {
+    const end = start + line.length;
+    const segment = stack.map<NodeEvent<T>>(node => ({ event: 'start', offset: 0, node }));
+    let previous = start;
+    while (cursor < events.length && events[cursor].offset <= end) {
+      const { event, node, offset } = events[cursor++];
+      if (!Number.isSafeInteger(offset) || offset < previous) return null;
+      if (event === 'start') stack.push(node);
+      else if (!stack.length || stack.pop() !== node) return null;
+      segment.push({ event, node, offset: offset - start });
+      previous = offset;
+    }
+    for (let i = stack.length - 1; i >= 0; i--) {
+      segment.push({ event: 'stop', offset: line.length, node: stack[i] });
+    }
+    result.push(segment);
+    start = end + 1;
+  }
+  return stack.length === 0 && cursor === events.length ? result : null;
+}
+
+// Bound the lexer input and temporary token DOM, including when a few source lines are very long.
+const maxHunkSideLines = 256;
+const maxHunkSideLength = 32 * 1024;
+
+export function selectHunkLines<T, U>(
+  sides: readonly [T[], T[]],
+  getText: (target: T) => string,
+  highlightSide: (lines: string[]) => U[] | null,
+): Map<T, U> | 'over-budget' | null {
+  if (sides.some(side => side.length > maxHunkSideLines)) return 'over-budget';
+  const snippets = sides.map(side => side.map(getText));
+  for (const lines of snippets) {
+    let length = lines.length - 1;
+    for (const line of lines) {
+      length += line.length;
+      if (length > maxHunkSideLength) return 'over-budget';
+      if (line.includes('\n')) return null;
     }
   }
 
-  return result + escapeHTML(value.substr(processed));
+  const selected = new Map<T, U>();
+  // The new side overwrites the old side only for targets shared by unified context rows.
+  for (const [index, side] of sides.entries()) {
+    if (!side.length) continue;
+    const tokens = highlightSide(snippets[index]);
+    if (tokens?.length !== side.length) return null;
+    side.forEach((target, index) => selected.set(target, tokens[index]));
+  }
+  return selected;
 }
 
-// https://github.com/hexojs/hexo-util/blob/979873b63a725377c2bd6ad834d790023496130d/lib/highlight.js#L123
-export function closeTags(res: HighlightResult): HighlightResult {
-  const tokenStack = new Array<string>();
+export function mergeStreams(
+  target: Element,
+  highlighted: NodeEvent[],
+  value: string,
+  emitted: WeakSet<Node>,
+): DocumentFragment {
+  const original =
+    target.childNodes.length === 1 && target.firstChild!.nodeType === 3 ? [] : nodeStream(target, emitted);
+  const fragment = target.ownerDocument.createDocumentFragment();
+  const syntax: Node[] = [];
+  let parent: Node = fragment;
+  let offset = 0;
+  let sourceIndex = 0;
+  let syntaxIndex = 0;
 
-  res.value = res.value
-    .split('\n')
-    .map(line => {
-      const prepend = tokenStack.map(token => `<span class="${token}">`).join('');
-      const matches = line.matchAll(/(<span class="(.*?)">|<\/span>)/g);
-      Array.from(matches).forEach(match => {
-        if (match[0] === '</span>') tokenStack.shift();
-        else tokenStack.unshift(match[2]);
-      });
-      const append = '</span>'.repeat(tokenStack.length);
-      return prepend + line + append;
-    })
-    .join('\n');
+  function appendText(end: number): void {
+    if (offset < end) parent.appendChild(target.ownerDocument.createTextNode(value.slice(offset, end)));
+    offset = end;
+  }
 
-  return res;
+  function open(node: Node, token: boolean): void {
+    // Template contents, unlike normal authored children, aren't in the text/event stream.
+    const clone = node.cloneNode(node.nodeName === 'TEMPLATE');
+    parent.appendChild(clone);
+    parent = clone;
+    if (token) emitted.add(clone);
+  }
+
+  function render({ event, node }: NodeEvent, token: boolean): void {
+    if (event === 'start') open(node, token);
+    else parent = parent.parentNode!;
+  }
+
+  function originalFirst(): boolean {
+    const source = original[sourceIndex];
+    const token = highlighted[syntaxIndex];
+    return (
+      source !== undefined &&
+      (token === undefined ||
+        source.offset < token.offset ||
+        (source.offset === token.offset && token.event === 'start'))
+    );
+  }
+
+  while (sourceIndex < original.length || syntaxIndex < highlighted.length) {
+    if (originalFirst()) {
+      appendText(original[sourceIndex].offset);
+      // Original markup stays outside syntax at its boundaries, including when a token crosses it.
+      for (let i = 0; i < syntax.length; i++) parent = parent.parentNode!;
+      do {
+        render(original[sourceIndex++], false);
+      } while (originalFirst() && original[sourceIndex].offset === offset);
+      syntax.forEach(node => open(node, true));
+    } else {
+      const token = highlighted[syntaxIndex++];
+      appendText(token.offset);
+      const stop = highlighted[syntaxIndex];
+      if (
+        original.length === 0 &&
+        token.event === 'start' &&
+        stop?.node === token.node &&
+        token.node.firstChild?.nodeType === 3 &&
+        token.node.firstChild === token.node.lastChild &&
+        token.node.firstChild.nodeValue === value.slice(offset, stop.offset)
+      ) {
+        // A whole, unnested token on a plain source line can be moved from the inert parse.
+        parent.appendChild(token.node);
+        emitted.add(token.node);
+        offset = stop.offset;
+        syntaxIndex++;
+      } else {
+        if (token.event === 'start') syntax.push(token.node);
+        else syntax.pop();
+        render(token, true);
+      }
+    }
+  }
+  appendText(value.length);
+  return fragment;
 }
 
 // Sourced from https://github.com/highlightjs/highlight.js/blob/main/SUPPORTED_LANGUAGES.md and

@@ -159,12 +159,22 @@ stickyFileHeaders(): void
 ### Diff2HtmlUI Configuration
 
 - `synchronisedScroll`: scroll both panes in side-by-side mode: `true` or `false`, default is `true`
-- `highlight`: syntax highlight the code on the diff: `true` or `false`, default is `true`
+- `highlight`: syntax highlight the code in the diff automatically during `draw()`: `true` or `false`, default is
+  `true`. With `false`, you can still call `highlightCode()` manually.
+- `highlightMultiline`: highlight the old and new sides of each hunk in context: `true` or `false`, default is `true`
+  (also when `undefined`). Use `false` for per-line syntax highlighting, including when calling `highlightCode()`
+  manually. Multiline highlighting never carries syntax state between hunks. Standalone CLI HTML using this UI bundle
+  inherits the default; there is no separate CLI flag.
 - `fileListToggle`: allow the file summary list to be toggled: `true` or `false`, default is `true`
 - `fileListStartVisible`: choose if the file summary list starts visible: `true` or `false`, default is `false`
 - `fileContentToggle`: allow each file contents to be toggled: `true` or `false`, default is `true`
 - `stickyFileHeaders`: make file headers sticky: `true` or `false`, default is `true`
 - [All the options](#diff2html-configuration) from Diff2Html are also valid configurations in Diff2HtmlUI
+
+For large diffs, the UI switches to per-line highlighting for a file with more than 4,096 rendered code containers, or
+for a hunk when either side exceeds 256 lines or 32,768 UTF-16 code units (including separators). The file count
+includes blank lines, placeholders, and end-of-file markers. A side-by-side file can reach the limit sooner because it
+also renders context on both sides. These are internal limits, not API guarantees; they do not truncate the diff.
 
 ### Diff2HtmlUI Browser
 

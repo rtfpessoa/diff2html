@@ -1,12 +1,21 @@
-import { closeTags, nodeStream, mergeStreams, getLanguage } from './highlight.js-helpers';
+import {
+  getLanguage,
+  isHighlightMarkup,
+  mergeStreams,
+  nodeStream,
+  selectHunkLines,
+  splitHighlightedLines,
+} from './highlight.js-helpers';
+import { collectHighlightHunks, isBlankCodeLine, shouldHighlightHunks } from './highlight-hunks';
 
 import { html, Diff2HtmlConfig, defaultDiff2HtmlConfig } from '../../diff2html';
 import { DiffFile } from '../../types';
-import { HighlightResult, HLJSApi } from 'highlight.js';
+import { HLJSApi } from 'highlight.js';
 
 export interface Diff2HtmlUIConfig extends Diff2HtmlConfig {
   synchronisedScroll?: boolean;
   highlight?: boolean;
+  highlightMultiline?: boolean;
   fileListToggle?: boolean;
   fileListStartVisible?: boolean;
   highlightLanguages?: Map<string, string>;
@@ -36,12 +45,13 @@ export const defaultDiff2HtmlUIConfig = {
 };
 
 export class Diff2HtmlUI {
-  readonly config: typeof defaultDiff2HtmlUIConfig;
+  readonly config: typeof defaultDiff2HtmlUIConfig & Pick<Diff2HtmlUIConfig, 'highlightMultiline'>;
   readonly diffHtml: string;
   readonly targetElement: HTMLElement;
   readonly hljs: HLJSApi | null = null;
 
   currentSelectionColumnId = -1;
+  private readonly syntaxNodes = new WeakSet<Node>();
 
   constructor(target: HTMLElement, diffInput?: string | DiffFile[], config: Diff2HtmlUIConfig = {}, hljs?: HLJSApi) {
     this.config = { ...defaultDiff2HtmlUIConfig, ...config };
@@ -163,34 +173,65 @@ export class Diff2HtmlUI {
         hljsLanguage = 'plaintext';
       }
 
-      // Collect all the code lines and execute the highlight on them
       const codeLines = file.querySelectorAll('.d2h-code-line-ctn');
-      codeLines.forEach(line => {
-        const text = line.textContent;
-        const lineParent = line.parentNode;
-
-        if (text === null || lineParent === null || !this.isElement(lineParent)) return;
-
-        const result: HighlightResult = closeTags(
-          hljs.highlight(text, {
-            language: hljsLanguage,
-            ignoreIllegals: true,
-          }),
-        );
-
-        const originalStream = nodeStream(line);
-        if (originalStream.length) {
-          const resultNode = document.createElementNS('http://www.w3.org/1999/xhtml', 'div');
-          resultNode.innerHTML = result.value;
-          result.value = mergeStreams(originalStream, nodeStream(resultNode), text);
+      const hunks = shouldHighlightHunks(this.config.highlightMultiline, codeLines.length)
+        ? collectHighlightHunks(file, codeLines.length)
+        : null;
+      const template = file.ownerDocument.createElement('template');
+      const options = { language: hljsLanguage, ignoreIllegals: true };
+      const highlight = (text: string) => {
+        const result = hljs.highlight(text, options);
+        if (result.language && /[\t\n\f\r ]/.test(result.language)) return null;
+        const { value } = result;
+        if (typeof value !== 'string' || !isHighlightMarkup(value)) return null;
+        template.innerHTML = value;
+        return result;
+      };
+      const highlightSide = (lines: string[]) => {
+        const result = highlight(lines.join('\n'));
+        if (result === null) return null;
+        const split = splitHighlightedLines(lines, template.content.textContent!, nodeStream(template.content));
+        return split?.map((events, i) => ({ events, text: lines[i], language: result.language })) ?? null;
+      };
+      const prepare = (target: Element, result: NonNullable<ReturnType<typeof highlightSide>>[number]) => {
+        if (isBlankCodeLine(target)) return null;
+        const fragment = mergeStreams(target, result.events, result.text, this.syntaxNodes);
+        return { target, fragment, language: result.language };
+      };
+      const apply = (prepared: ReturnType<typeof prepare>): void => {
+        if (prepared === null) return;
+        const { target, fragment, language } = prepared;
+        target.replaceChildren(fragment);
+        markHighlighted(target, language);
+      };
+      const highlightLine = (target: Element): void => {
+        const first = target.firstChild;
+        const plain = first?.nodeType === 3 && first === target.lastChild;
+        if (!plain && isBlankCodeLine(target)) return;
+        const text = plain ? first.nodeValue! : target.textContent!;
+        if (text.startsWith(' ') && isEofMarker(target)) return;
+        const result = highlight(text);
+        if (result === null || template.content.textContent !== text) return;
+        if (plain) {
+          // For a plain source line the validated output already is the final token tree.
+          ownSyntaxSpans(template.content, this.syntaxNodes);
+          apply({ target, fragment: template.content, language: result.language });
+        } else {
+          const events = nodeStream(template.content);
+          apply(prepare(target, { events, text, language: result.language }));
         }
+      };
 
-        line.classList.add('hljs');
-        if (result.language) {
-          line.classList.add(result.language);
-        }
-        line.innerHTML = result.value;
-      });
+      if (hunks === null) {
+        codeLines.forEach(highlightLine);
+        return;
+      }
+      for (const sides of hunks) {
+        const selected = selectHunkLines(sides, line => line.textContent!, highlightSide);
+        if (selected === null || selected === 'over-budget') {
+          new Set(sides[0].concat(sides[1])).forEach(highlightLine);
+        } else Array.from(selected, ([target, result]) => prepare(target, result)).forEach(apply);
+      }
     });
   }
 
@@ -218,8 +259,27 @@ export class Diff2HtmlUI {
 
     return hashTag;
   }
+}
 
-  private isElement(arg?: unknown): arg is Element {
-    return arg !== null && (arg as Element)?.classList !== undefined;
+function ownSyntaxSpans(root: ParentNode, emitted: WeakSet<Node>): void {
+  for (let span = root.firstElementChild; span !== null; span = span.nextElementSibling) {
+    emitted.add(span);
+    ownSyntaxSpans(span, emitted);
   }
+}
+
+function markHighlighted(target: Element, language?: string): void {
+  if (language) target.classList.add('hljs', language);
+  else target.classList.add('hljs');
+}
+
+function isEofMarker(target: Element): boolean {
+  const prefix = target.previousElementSibling;
+  const cell = target.parentElement?.parentElement;
+  return (
+    prefix?.classList.contains('d2h-code-line-prefix') === true &&
+    prefix.textContent === '\\' &&
+    cell?.classList.contains('d2h-cntx') === true &&
+    cell.previousElementSibling?.textContent?.trim() === ''
+  );
 }
