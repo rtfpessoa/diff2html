@@ -141,8 +141,8 @@ function prepareRequest(url: string): Request {
 }
 
 function getConfiguration(urlParams: URLParams): Diff2HtmlUIConfig {
-  // Removing `diff` and `diffTooBigMessage` form `urlParams` to avoid being inserted
-  const { diff, diffTooBigMessage, ...urlParamsRest } = urlParams;
+  // Read highlightMultiline only from the full raw field, not the legacy parser.
+  const { diff, diffTooBigMessage, highlightMultiline, ...urlParamsRest } = urlParams;
 
   const defaultColorScheme: ColorSchemeType =
     window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
