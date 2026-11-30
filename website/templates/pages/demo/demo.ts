@@ -30,16 +30,16 @@ type URLParams = {
 const searchParam = 'diff';
 const multilineExampleInput = 'example:multiline-highlighting';
 const multilineExampleDiff = [
-  'diff --git a/settings.js b/settings.js',
-  '--- a/settings.js',
-  '+++ b/settings.js',
+  'diff --git a/hulk.js b/hulk.js',
+  '--- a/hulk.js',
+  '+++ b/hulk.js',
   '@@ -1,5 +1,5 @@',
   ' /*',
-  '-const requestTimeout = 1000;',
-  '+const requestTimeout = 2000;',
+  "-const templates = extractFiles('*.mustache');",
+  "+const templates = extractFiles('*.hbs');",
   ' */',
   ' ',
-  ' const active = true;',
+  " const encoding = 'utf8';",
   '',
 ].join('\n');
 
@@ -316,7 +316,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     rawDiff === `${searchParam}=${multilineExampleInput}` || urlParams.diff === multilineExampleInput
       ? rawDiff?.slice(searchParam.length + 1)
       : urlParams.diff;
-  elements.url.input.value = savedDiff || 'https://github.com/rtfpessoa/diff2html/pull/106';
+  elements.url.input.value = savedDiff || multilineExampleInput;
   let config = getConfiguration(urlParams);
 
   // Update HTML inputs from any changes in URL
