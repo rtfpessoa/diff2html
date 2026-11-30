@@ -5,6 +5,7 @@ import '../../../main.css';
 import './github-highlights.css';
 import '../../../../src/ui/css/diff2html.css';
 import './demo.css';
+import exampleDiff from './example-diff.json';
 import { colorSchemeToCss } from '../../../../src/render-utils';
 import { ColorSchemeType } from '../../../../src/types';
 
@@ -29,19 +30,7 @@ type URLParams = {
 
 const searchParam = 'diff';
 const multilineExampleInput = 'example:multiline-highlighting';
-const multilineExampleDiff = [
-  'diff --git a/hulk.js b/hulk.js',
-  '--- a/hulk.js',
-  '+++ b/hulk.js',
-  '@@ -1,5 +1,5 @@',
-  ' /*',
-  "-const templates = extractFiles('*.mustache');",
-  "+const templates = extractFiles('*.hbs');",
-  ' */',
-  ' ',
-  " const encoding = 'utf8';",
-  '',
-].join('\n');
+const multilineExampleDiff = exampleDiff.lines.join('\n');
 
 // Preserve the full last field, including any extra '=' or '?' in its value.
 function getLastRawParameter(name: string): string | undefined {
