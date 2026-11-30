@@ -78,8 +78,9 @@ function getHeaderFilename(line: string, isGitDiff: boolean, extraPrefix?: strin
     // Git may put a tab after the path, outside the quotes. Strip it before unquoting.
     path = path.slice(0, -1);
   } else if (!isGitDiff && !isQuotedFilename(path)) {
-    // Unified diff (diff command) can append a timestamp, e.g. 2016-10-25 11:37:14.000000000 +0200.
-    path = path.replace(/\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)? [+-]\d{4}.*$/, '');
+    // Unified diff (diff command) can append a timestamp, with or without timezone,
+    // e.g. 2016-10-25 11:37:14.000000000 +0200 or 2025-04-06 13:33:10.
+    path = path.replace(/\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?(?: [+-]\d{4}.*)?$/, '');
   }
   return getFilename(path, extraPrefix);
 }
