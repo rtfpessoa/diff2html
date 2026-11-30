@@ -29,8 +29,11 @@
       </div>
       <div class="column is-narrow">
         <a id="url-btn" class="diff-url-btn button is-green is-small" href="#">Load</a>
+        <button id="multiline-example-btn" class="button is-small" type="button">Try the multiline example</button>
       </div>
     </div>
+    <p class="block">In the multiline example, toggle Multiline highlighting and watch how <code>const</code>
+      inside the block comment is colored.</p>
 
     <div class="columns is-desktop is-multiline">
       <div class="column is-one-sixth-widescreen">
@@ -44,6 +47,10 @@
         <label class="checkbox is-block">
           <input id="diff-url-options-wrap-lines" type="checkbox" name="wrapLines" />
           Wrap lines
+        </label>
+        <label class="checkbox is-block">
+          <input id="diff-url-options-highlight-multiline" type="checkbox" name="highlightMultiline" checked />
+          Multiline highlighting
         </label>
       </div>
       <div class="column is-one-sixth-widescreen">

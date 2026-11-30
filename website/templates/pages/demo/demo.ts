@@ -28,6 +28,29 @@ type URLParams = {
 };
 
 const searchParam = 'diff';
+const multilineExampleInput = 'example:multiline-highlighting';
+const multilineExampleDiff = [
+  'diff --git a/settings.js b/settings.js',
+  '--- a/settings.js',
+  '+++ b/settings.js',
+  '@@ -1,5 +1,5 @@',
+  ' /*',
+  '-const requestTimeout = 1000;',
+  '+const requestTimeout = 2000;',
+  ' */',
+  ' ',
+  ' const active = true;',
+  '',
+].join('\n');
+
+// Preserve the full last field, including any extra '=' or '?' in its value.
+function getLastRawParameter(name: string): string | undefined {
+  return window.location.search
+    .slice(1)
+    .split('&')
+    .filter(param => param.split('=', 1)[0] === name)
+    .pop();
+}
 
 function getParamsFromSearch(search: string): URLParams {
   try {
@@ -132,16 +155,13 @@ function getConfiguration(urlParams: URLParams): Diff2HtmlUIConfig {
     ...urlParamsRest,
   };
 
-  // Use the full raw parameter for wrapLines, even when its value contains '=' or '?'.
-  const wrapLines =
-    window.location.search
-      .slice(1)
-      .split('&')
-      .filter(param => param.split('=', 1)[0] === 'wrapLines')
-      .pop() === 'wrapLines=true';
+  const wrapLines = getLastRawParameter('wrapLines') === 'wrapLines=true';
+  const multilineParameter = getLastRawParameter('highlightMultiline');
+  if (multilineParameter !== undefined) config.highlightMultiline = multilineParameter !== 'highlightMultiline=false';
 
   return Object.entries(config).reduce((object, [k, v]) => {
     if (k === 'wrapLines') return { ...object, wrapLines };
+    if (k === 'highlightMultiline') return { ...object, [k]: v === true };
     const newObject = !Number.isNaN(Number(v))
       ? { [k]: Number(v) }
       : v === 'true' || v === 'false'
@@ -198,6 +218,7 @@ type Elements = {
   url: {
     input: HTMLInputElement;
     button: HTMLElement;
+    multilineExample: HTMLElement;
   };
   options: {
     outputFormat: HTMLInputElement;
@@ -209,6 +230,7 @@ type Elements = {
   checkboxes: {
     drawFileList: HTMLInputElement;
     wrapLines: HTMLInputElement;
+    highlightMultiline: HTMLInputElement;
   };
 };
 
@@ -248,6 +270,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     url: {
       input: getHTMLInputElementById('url'),
       button: getHTMLElementById('url-btn'),
+      multilineExample: getHTMLElementById('multiline-example-btn'),
     },
     options: {
       outputFormat: getHTMLInputElementById('diff-url-options-output-format'),
@@ -259,6 +282,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     checkboxes: {
       drawFileList: getHTMLInputElementById('diff-url-options-show-files'),
       wrapLines: getHTMLInputElementById('diff-url-options-wrap-lines'),
+      highlightMultiline: getHTMLInputElementById('diff-url-options-highlight-multiline'),
     },
   };
 
@@ -274,7 +298,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     let diffString: string;
     try {
-      diffString = await getDiff(prepareRequest(diffUrl));
+      diffString = diffUrl === multilineExampleInput ? multilineExampleDiff : await getDiff(prepareRequest(diffUrl));
     } catch (error) {
       if (requestId === latestRequestId) console.error('Failed to retrieve diff', error);
       return;
@@ -286,7 +310,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
 
   const urlParams = getParamsFromSearch(window.location.search);
-  elements.url.input.value = urlParams[searchParam] || 'https://github.com/rtfpessoa/diff2html/pull/106';
+  const rawDiff = getLastRawParameter(searchParam);
+  // The legacy parser can truncate an invalid suffix to the example token.
+  const savedDiff =
+    rawDiff === `${searchParam}=${multilineExampleInput}` || urlParams.diff === multilineExampleInput
+      ? rawDiff?.slice(searchParam.length + 1)
+      : urlParams.diff;
+  elements.url.input.value = savedDiff || 'https://github.com/rtfpessoa/diff2html/pull/106';
   let config = getConfiguration(urlParams);
 
   // Update HTML inputs from any changes in URL
@@ -294,6 +324,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (config.colorScheme) elements.options.colorScheme.value = config.colorScheme;
   if (config.drawFileList) elements.checkboxes.drawFileList.checked = config.drawFileList;
   elements.checkboxes.wrapLines.checked = config.wrapLines === true;
+  elements.checkboxes.highlightMultiline.checked = config.highlightMultiline !== false;
   if (config.matching) elements.options.matching.value = config.matching;
   if (config.matchWordsThreshold) elements.options.wordsThreshold.value = config.matchWordsThreshold.toString();
   if (config.matchingMaxComparisons)
@@ -316,6 +347,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   elements.url.button.addEventListener('click', e => {
     e.preventDefault();
     drawAndUpdateUrl(elements.url.input.value, config);
+  });
+
+  elements.url.multilineExample.addEventListener('click', () => {
+    elements.url.input.value = multilineExampleInput;
+    drawAndUpdateUrl(multilineExampleInput, config);
   });
 
   return drawAndUpdateUrl(elements.url.input.value, config);
