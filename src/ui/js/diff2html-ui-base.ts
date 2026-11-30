@@ -1,4 +1,11 @@
-import { getLanguage, mergeStreams, nodeStream, selectHunkLines, splitHighlightedLines } from './highlight.js-helpers';
+import {
+  getLanguage,
+  isHighlightMarkup,
+  mergeStreams,
+  nodeStream,
+  selectHunkLines,
+  splitHighlightedLines,
+} from './highlight.js-helpers';
 import { collectHighlightHunks, isBlankCodeLine, shouldHighlightHunks } from './highlight-hunks';
 
 import { html, Diff2HtmlConfig, defaultDiff2HtmlConfig } from '../../diff2html';
@@ -174,23 +181,16 @@ export class Diff2HtmlUI {
       const options = { language: hljsLanguage, ignoreIllegals: true };
       const highlight = (text: string) => {
         const result = hljs.highlight(text, options);
-        return result.language && /[\t\n\f\r ]/.test(result.language) ? null : result;
-      };
-      const parse = (value: string, text: string): boolean => {
+        if (result.language && /[\t\n\f\r ]/.test(result.language)) return null;
+        const { value } = result;
+        if (typeof value !== 'string' || !isHighlightMarkup(value)) return null;
         template.innerHTML = value;
-        return template.content.textContent === text;
-      };
-      const syntaxEvents = () => {
-        const events = nodeStream(template.content);
-        return events.some(({ event, node }) => event === 'start' && !isSyntaxSpan(node)) ? null : events;
+        return result;
       };
       const highlightSide = (lines: string[]) => {
         const result = highlight(lines.join('\n'));
         if (result === null) return null;
-        template.innerHTML = result.value;
-        const events = syntaxEvents();
-        if (events === null) return null;
-        const split = splitHighlightedLines(lines, template.content.textContent!, events);
+        const split = splitHighlightedLines(lines, template.content.textContent!, nodeStream(template.content));
         return split?.map((events, i) => ({ events, text: lines[i], language: result.language })) ?? null;
       };
       const prepare = (target: Element, result: NonNullable<ReturnType<typeof highlightSide>>[number]) => {
@@ -211,16 +211,14 @@ export class Diff2HtmlUI {
         const text = plain ? first.nodeValue! : target.textContent!;
         if (text.startsWith(' ') && isEofMarker(target)) return;
         const result = highlight(text);
-        if (result === null) return;
-        if (!parse(result.value, text)) return;
+        if (result === null || template.content.textContent !== text) return;
         if (plain) {
           // For a plain source line the validated output already is the final token tree.
-          if (!nonSyntaxMarkup.test(result.value)) ownCanonicalSpans(template.content, this.syntaxNodes);
-          else if (!ownSyntaxSpans(template.content, this.syntaxNodes)) return;
+          ownSyntaxSpans(template.content, this.syntaxNodes);
           apply({ target, fragment: template.content, language: result.language });
         } else {
-          const events = syntaxEvents();
-          if (events !== null) apply(prepare(target, { events, text, language: result.language }));
+          const events = nodeStream(template.content);
+          apply(prepare(target, { events, text, language: result.language }));
         }
       };
 
@@ -263,28 +261,16 @@ export class Diff2HtmlUI {
   }
 }
 
-// Canonical engine HTML uses only text and spans with one quoted class attribute.
-const nonSyntaxMarkup = /<(?!\/span>|span class="[^"<]*">)/;
-
-function ownCanonicalSpans(root: ParentNode, emitted: WeakSet<Node>): void {
+function ownSyntaxSpans(root: ParentNode, emitted: WeakSet<Node>): void {
   for (let span = root.firstElementChild; span !== null; span = span.nextElementSibling) {
     emitted.add(span);
-    ownCanonicalSpans(span, emitted);
+    ownSyntaxSpans(span, emitted);
   }
 }
 
 function markHighlighted(target: Element, language?: string): void {
   if (language) target.classList.add('hljs', language);
   else target.classList.add('hljs');
-}
-
-function ownSyntaxSpans(root: Node, emitted: WeakSet<Node>): boolean {
-  for (let child = root.firstChild; child !== null; child = child.nextSibling) {
-    if (child.nodeType === 3) continue;
-    if (!isSyntaxSpan(child) || !ownSyntaxSpans(child, emitted)) return false;
-    emitted.add(child);
-  }
-  return true;
 }
 
 function isEofMarker(target: Element): boolean {
@@ -295,16 +281,5 @@ function isEofMarker(target: Element): boolean {
     prefix.textContent === '\\' &&
     cell?.classList.contains('d2h-cntx') === true &&
     cell.previousElementSibling?.textContent?.trim() === ''
-  );
-}
-
-function isSyntaxSpan(node: Node): boolean {
-  if (node.nodeType !== 1) return false;
-  const element = node as Element;
-  return (
-    element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
-    element.localName === 'span' &&
-    element.attributes.length === 1 &&
-    element.hasAttribute('class')
   );
 }

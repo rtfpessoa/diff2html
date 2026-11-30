@@ -1,4 +1,4 @@
-import { selectHunkLines, splitHighlightedLines } from '../ui/js/highlight.js-helpers';
+import { isHighlightMarkup, selectHunkLines, splitHighlightedLines } from '../ui/js/highlight.js-helpers';
 import { shouldHighlightHunks } from '../ui/js/highlight-hunks';
 
 it.each([
@@ -10,6 +10,32 @@ it.each([
   [true, 4097, false],
 ])('routes highlightMultiline=%s with %d code containers to hunk highlighting: %s', (option, containers, grouped) => {
   expect(shouldHighlightHunks(option, containers)).toBe(grouped);
+});
+
+describe('isHighlightMarkup', () => {
+  it.each([
+    '',
+    'text &lt;body&gt; &amp; &lt;/span&gt; &#x1f600;',
+    '<span class="hljs-keyword">const</span>',
+    '<span class="language-javascript"><span class="hljs-comment">a\nb</span></span>',
+    '<span class="outer &quot;x&gt;&quot;">a</span><span class="">b</span>',
+  ])('accepts canonical text and balanced class-only spans: %s', value => {
+    expect(isHighlightMarkup(value)).toBe(true);
+  });
+
+  it.each([
+    '<body>text</body>',
+    '<!--comment-->text',
+    '<span class="first" class="second">text</span>',
+    '<span class="first" title="second">text</span>',
+    '</span>text',
+    '<span class="first">text',
+    '<span class="first"><span class="second">text</span>',
+    '<span class="first"/>text',
+    '<span class="first<span">text</span>',
+  ])('rejects raw markup the HTML parser could repair or normalize: %s', value => {
+    expect(isHighlightMarkup(value)).toBe(false);
+  });
 });
 
 const start = (offset: number, node: string) => ({ event: 'start' as const, offset, node });

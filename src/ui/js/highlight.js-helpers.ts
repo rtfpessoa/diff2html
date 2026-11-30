@@ -3,6 +3,26 @@
  * Used to highlight selected html elements using context
  */
 
+const spanStart = '<span class="';
+
+// Check the raw token grammar before the HTML parser can repair or discard invalid markup.
+export function isHighlightMarkup(value: string): boolean {
+  let depth = 0;
+  for (let tag = value.indexOf('<'); tag !== -1;) {
+    const next = value.indexOf('<', tag + 1);
+    if (value.startsWith('</span>', tag)) {
+      if (--depth < 0) return false;
+    } else {
+      if (!value.startsWith(spanStart, tag)) return false;
+      const quote = value.indexOf('"', tag + spanStart.length);
+      if (quote === -1 || value[quote + 1] !== '>' || (next !== -1 && next < quote)) return false;
+      depth++;
+    }
+    tag = next;
+  }
+  return depth === 0;
+}
+
 type NodeEvent<T = Node> = { event: 'start' | 'stop'; offset: number; node: T };
 
 export function nodeStream(root: Node, emitted?: WeakSet<Node>): NodeEvent[] {
