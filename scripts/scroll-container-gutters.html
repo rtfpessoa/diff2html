@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Regression test: gutters in a scroll container</title>
+    <link rel="stylesheet" href="../bundles/css/diff2html.min.css" />
+    <style>
+      #host {
+        width: min(34rem, 100%);
+        height: 10rem;
+        margin-block: 5rem;
+        border: 1px solid;
+        overflow: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Gutters in a scroll container (#381)</h1>
+    <p>
+      Run <code>npm run build</code>, then open this file in a desktop browser. Both layouts are checked automatically.
+    </p>
+    <pre id="result" role="status">Not run (JavaScript required).</pre>
+    <div id="host"></div>
+    <script src="../bundles/js/diff2html.min.js"></script>
+    <script>
+      const diff = `
+diff --git a/a-long.js b/a-long.js
+index 0e98fba..850389e 100644
+--- a/a-long.js
++++ b/a-long.js
+@@ -13,16 +13,16 @@ const line12 = 12;
+ const line13 = 13;
+ const line14 = 14;
+ const line15 = 15;
+ const line16 = 16;
+ const line17 = 17;
+-const line18 = "before alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta ";
++const line18 = "after alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta alpha beta ";
+ const line19 = 19;
+ const line20 = 20;
+ const line21 = 21;
+ const line22 = 22;
+-const line23 = "before gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta ";
++const line23 = "after gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta gamma delta ";
+ const line24 = 24;
+ const line25 = 25;
+ const line26 = 26;
+ const line27 = 27;
+ const line28 = 28;
+`.trimStart();
+      const host = document.querySelector('#host');
+      const gutterSelector = '.d2h-code-linenumber, .d2h-code-side-linenumber';
+      const codeSelector = '.d2h-code-line-ctn';
+      const tolerance = 1;
+
+      function assert(condition, message) {
+        if (!condition) throw new Error(message);
+      }
+
+      function numberedGutters(parent) {
+        return [...parent.querySelectorAll(gutterSelector)].filter(gutter => gutter.textContent.trim());
+      }
+
+      function hits(gutter, left, right, top, bottom) {
+        return [0.25, 0.5, 0.75].some(fraction =>
+          gutter.contains(document.elementFromPoint(left + (right - left) * fraction, (top + bottom) / 2)),
+        );
+      }
+
+      function checkClipping() {
+        const top = host.getBoundingClientRect().top + host.clientTop;
+        const bottom = top + host.clientHeight;
+        assert(top > 16 && bottom < document.documentElement.clientHeight - 16, 'Setup: use a taller viewport');
+        const code = host.querySelector(codeSelector);
+        assert(code, 'Setup: expected a code row');
+        const before = code.getBoundingClientRect();
+        host.scrollTop = 120;
+        const after = code.getBoundingClientRect();
+        const scroll = host.scrollTop;
+        assert(
+          scroll > 0 &&
+            before.top >= top &&
+            after.bottom <= top &&
+            Math.abs(before.top - after.top - scroll) <= tolerance,
+          'Setup: vertical scroll must move a code row past the host edge',
+        );
+
+        // A clipped gutter still has a bounding rectangle. Hit-test its portions outside the host.
+        let probes = 0;
+        let leaks = 0;
+        for (const gutter of numberedGutters(host)) {
+          const rect = gutter.getBoundingClientRect();
+          const left = Math.max(rect.left, 0);
+          const right = Math.min(rect.right, document.documentElement.clientWidth);
+          for (const [start, end] of [
+            [0, top],
+            [bottom, document.documentElement.clientHeight],
+          ]) {
+            const probeTop = Math.max(rect.top, start);
+            const probeBottom = Math.min(rect.bottom, end);
+            if (right - left <= tolerance || probeBottom - probeTop <= tolerance) continue;
+            probes++;
+            if (hits(gutter, left, right, probeTop, probeBottom)) leaks++;
+          }
+        }
+        assert(probes > 0, 'Setup: no numbered gutter to probe outside the host');
+        assert(leaks === 0, `${leaks} of ${probes} gutter probes hit outside the host after scrolling ${scroll}px`);
+        host.scrollTop = 0;
+        return `${probes} clipped gutter probes at ${scroll}px vertical scroll`;
+      }
+
+      function checkPinning(pane) {
+        const paneRect = pane.getBoundingClientRect();
+        const hostRect = host.getBoundingClientRect();
+        const visible = gutter => {
+          const rect = gutter.getBoundingClientRect();
+          const left = Math.max(rect.left, paneRect.left);
+          const right = Math.min(rect.right, paneRect.left + pane.clientWidth);
+          const top = Math.max(rect.top, hostRect.top + host.clientTop);
+          const bottom = Math.min(rect.bottom, hostRect.top + host.clientTop + host.clientHeight);
+          return right - left > tolerance && bottom - top > tolerance && hits(gutter, left, right, top, bottom);
+        };
+        const gutter = numberedGutters(pane).find(visible);
+        assert(gutter, 'Pinning: no visible numbered gutter before horizontal scroll');
+        const code = gutter.closest('tr').querySelector(codeSelector);
+        const gutterBefore = gutter.getBoundingClientRect();
+        const codeLeft = code.getBoundingClientRect().left;
+        const scrollBefore = pane.scrollLeft;
+        pane.scrollLeft += gutterBefore.width + 20;
+        const scroll = pane.scrollLeft - scrollBefore;
+        assert(
+          scroll > gutterBefore.width && Math.abs(codeLeft - code.getBoundingClientRect().left - scroll) <= tolerance,
+          'Setup: the pane must scroll its code farther than the gutter is wide',
+        );
+        assert(
+          Math.abs(gutterBefore.left - gutter.getBoundingClientRect().left) <= tolerance && visible(gutter),
+          'Pinning: the numbered gutter moved or disappeared during horizontal scroll',
+        );
+        return scroll;
+      }
+
+      const results = ['line-by-line', 'side-by-side'].map(outputFormat => {
+        try {
+          assert(window.Diff2Html, 'Setup: run npm run build to generate the browser bundle');
+          host.innerHTML = Diff2Html.html(diff, { outputFormat, drawFileList: false, wrapLines: false });
+          host.scrollTop = 0;
+          const panes = [...host.querySelectorAll('.d2h-file-diff, .d2h-file-side-diff')];
+          assert(panes.length === (outputFormat === 'line-by-line' ? 1 : 2), 'Setup: unexpected number of code panes');
+          const clipping = checkClipping();
+          const scrolls = panes.map(checkPinning);
+          return `PASS ${outputFormat}: ${clipping}; pinned at ${scrolls.join(', ')}px horizontal scroll`;
+        } catch (error) {
+          return `FAIL ${outputFormat}: ${error.message}`;
+        }
+      });
+      document.querySelector('#result').textContent = results.join('\n');
+    </script>
+  </body>
+</html>
