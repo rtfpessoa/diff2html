@@ -32,7 +32,7 @@ export interface Diff2HtmlUIConfig extends Diff2HtmlConfig {
 export type Diff2HtmlFileViewerConfig = Omit<
   Diff2HtmlUIConfig,
   'drawFileList' | 'fileListToggle' | 'fileListStartVisible'
->;
+> & { maxFileDiffLines?: number };
 
 export const defaultDiff2HtmlUIConfig = {
   ...defaultDiff2HtmlConfig,
@@ -57,13 +57,16 @@ export class Diff2HtmlUI {
     options: Diff2HtmlFileViewerConfig = {},
     hljs?: HLJSApi,
   ): void {
+    const { maxFileDiffLines, ...uiOptions } = options;
     const config = {
       fileContentToggle: defaultDiff2HtmlUIConfig.fileContentToggle,
-      ...options,
+      ...uiOptions,
       drawFileList: false,
       fileListToggle: false,
     };
-    mountFileViewer(target, diffInput, config, (body, file) => new Diff2HtmlUI(body, [file], config, hljs).draw());
+    mountFileViewer(target, diffInput, { ...config, maxFileDiffLines }, (body, file) =>
+      new Diff2HtmlUI(body, [file], config, hljs).draw(),
+    );
   }
 
   readonly config: typeof defaultDiff2HtmlUIConfig & Pick<Diff2HtmlUIConfig, 'highlightMultiline'>;

@@ -2,6 +2,12 @@ import { Diff2HtmlConfig, parse } from '../../diff2html';
 import { filenameDiff } from '../../render-utils';
 import { DiffFile } from '../../types';
 
+export function oversizedFileDiffLineCount(file: DiffFile, limit?: number): number | undefined {
+  if (limit === undefined) return undefined;
+  const count = file.blocks.reduce((total, block) => total + block.lines.length, 0);
+  return count > limit ? count : undefined;
+}
+
 export function fileLabels(files: DiffFile[]): string[] {
   const labels = files.map(filenameDiff);
   const totals = new Map<string, number>();
@@ -43,9 +49,13 @@ function restoreViewed(body: HTMLElement, viewed: boolean): void {
 export function mountFileViewer(
   target: HTMLElement,
   diffInput: string | DiffFile[],
-  config: Diff2HtmlConfig & { fileContentToggle?: boolean },
+  config: Diff2HtmlConfig & { fileContentToggle?: boolean; maxFileDiffLines?: number },
   drawFile: (body: HTMLElement, file: DiffFile) => void,
 ): void {
+  const limit = config.maxFileDiffLines;
+  if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 0)) {
+    throw new RangeError('maxFileDiffLines must be a nonnegative safe integer.');
+  }
   const files = typeof diffInput === 'string' ? parse(diffInput, config) : [...diffInput];
   const document = target.ownerDocument;
   const viewer = document.createElement('div');
@@ -71,8 +81,18 @@ export function mountFileViewer(
   const display = document.createElement('div');
   viewer.append(label, message, display);
 
+  interface Prompt {
+    warning: string;
+  }
   const viewed = new Map<number, boolean>();
   let active = 0;
+  let pending: Prompt | undefined;
+  let selectionRequest = 0;
+
+  function showStatus(error?: string): void {
+    message.textContent = [pending?.warning, error].filter(Boolean).join(' ');
+  }
+
   function render(index: number): HTMLElement {
     const body = document.createElement('div');
     drawFile(body, files[index]);
@@ -81,8 +101,63 @@ export function mountFileViewer(
     return body;
   }
 
-  // Initialize the full first view before taking ownership of the caller's target.
-  display.replaceChildren(render(active));
+  function prepare(index: number): { body: HTMLElement; prompt?: Prompt } {
+    const oversizedCount = oversizedFileDiffLineCount(files[index], limit);
+    if (oversizedCount === undefined) return { body: render(index) };
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'Show anyway';
+    const prompt = { warning: `This file has ${oversizedCount} diff lines (limit: ${limit}). Rendering may be slow.` };
+    const isCurrent = () =>
+      viewer.parentNode === target &&
+      active === index &&
+      picker.selectedIndex === index &&
+      pending === prompt &&
+      button.parentNode === display;
+    let busy = false;
+    button.addEventListener('click', () => {
+      if (busy || !isCurrent()) return;
+      busy = true;
+      try {
+        const body = render(index);
+        // User callbacks can synchronously switch files or remount the viewer during draw.
+        if (!isCurrent()) return;
+        commit(index, { body });
+        if (
+          viewer.parentNode === target &&
+          active === index &&
+          picker.selectedIndex === index &&
+          display.firstChild === body
+        ) {
+          picker.focus();
+        }
+      } catch (_error) {
+        if (isCurrent()) showStatus('Could not display this file.');
+      } finally {
+        busy = false;
+      }
+    });
+    return { body: button, prompt };
+  }
+
+  function commit(index: number, view: ReturnType<typeof prepare>): void {
+    if (limit === undefined) {
+      // Keep the unguarded viewer's insertion order, including for custom templates.
+      display.replaceChildren(view.body);
+      active = index;
+      message.textContent = '';
+      return;
+    }
+    // Connecting a custom element can synchronously request another selection.
+    pending = view.prompt;
+    active = index;
+    showStatus();
+    display.replaceChildren(view.body);
+  }
+
+  // Initialize the first view before taking ownership of the caller's target.
+  commit(active, prepare(active));
   picker.value = String(active);
   picker.addEventListener('change', () => {
     const next = picker.selectedIndex;
@@ -92,18 +167,23 @@ export function mountFileViewer(
     }
     if (next === active) return;
 
-    if (config.fileContentToggle) {
+    if (limit !== undefined && viewer.parentNode !== target) return;
+    const request = ++selectionRequest;
+    const stillRequested = () =>
+      limit === undefined ||
+      (viewer.parentNode === target && selectionRequest === request && picker.selectedIndex === next);
+    if (config.fileContentToggle && pending === undefined) {
       const checkbox = display.querySelector<HTMLInputElement>(viewedSelector);
       if (checkbox !== null) viewed.set(active, checkbox.checked);
     }
     try {
       // A failed template or highlighter must not replace the active file or its handlers.
-      display.replaceChildren(render(next));
-      active = next;
-      message.textContent = '';
+      const view = prepare(next);
+      if (stillRequested()) commit(next, view);
     } catch (_error) {
+      if (!stillRequested()) return;
       picker.value = String(active);
-      message.textContent = 'Could not display the selected file.';
+      showStatus('Could not display the selected file.');
     }
   });
   target.replaceChildren(viewer);
