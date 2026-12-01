@@ -205,6 +205,26 @@ const diff2htmlUi = new Diff2HtmlUI(targetElement, diffJson, configuration);
 diff2htmlUi.draw();
 ```
 
+#### Render only the selected file
+
+For diffs with many files, use the opt-in file viewer instead of constructing an all-files `Diff2HtmlUI`:
+
+```js
+Diff2HtmlUI.mountFileViewer(targetElement, diffString, { outputFormat: 'side-by-side' });
+```
+
+It accepts a raw diff string or a parsed `DiffFile[]`, shows the files in diff order, and renders the first file.
+Picking a file replaces the previous body; **Viewed** state is preserved while the viewer is mounted. The picker is
+always visible and replaces the usual collapsible file summary. Call the method again to replace the viewer with a new
+diff.
+
+This mode still reads the complete diff. It does not render pre-built HTML or reduce the cost of rendering one unusually
+large file. Use the all-files UI if you need browser search, scrolling, or printing across every file body at once. The
+original `html()` and `new Diff2HtmlUI(...).draw()` are unchanged.
+
+The full and slim UI bundles use their bundled highlighter. With the base UI, supply a Highlight.js implementation as
+the fourth argument or set `highlight: false`.
+
 #### Syntax Highlight
 
 **NOTE:** The highlight.js css should come before the diff2html css
