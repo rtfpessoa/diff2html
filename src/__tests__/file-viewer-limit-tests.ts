@@ -1,5 +1,5 @@
 import { parse } from '../diff2html';
-import { exceedsFileDiffLineLimit } from '../ui/js/file-viewer';
+import { oversizedFileDiffLineCount } from '../ui/js/file-viewer';
 
 const fixture = [
   'diff --git a/sample.js b/sample.js',
@@ -22,20 +22,20 @@ describe('selected file logical line limit', () => {
     const [file] = parse(fixture);
     expect(file.blocks.map(block => block.lines.length)).toEqual([3, 3]);
     expect(file.blocks[1].lines[2].noNewline).toBeDefined();
-    expect(exceedsFileDiffLineLimit(file, 5)).toBe(true);
-    expect(exceedsFileDiffLineLimit(file, 6)).toBe(false);
+    expect(oversizedFileDiffLineCount(file, 5)).toBe(6);
+    expect(oversizedFileDiffLineCount(file, 6)).toBeUndefined();
   });
 
   it('does not block an empty file at zero', () => {
     const [file] = parse(fixture);
-    expect(exceedsFileDiffLineLimit({ ...file, blocks: [] }, 0)).toBe(false);
+    expect(oversizedFileDiffLineCount({ ...file, blocks: [] }, 0)).toBeUndefined();
   });
 
   it('does not count a parse-time placeholder header as a logical line', () => {
     const [placeholder] = parse(fixture, { diffMaxChanges: 0 });
     expect(placeholder.isTooBig).toBe(true);
     expect(placeholder.blocks.map(block => block.lines.length)).toEqual([0]);
-    expect(exceedsFileDiffLineLimit(placeholder, 0)).toBe(false);
+    expect(oversizedFileDiffLineCount(placeholder, 0)).toBeUndefined();
   });
 
   it('does not read the blocks when the limit is undefined', () => {
@@ -45,6 +45,6 @@ describe('selected file logical line limit', () => {
         throw new Error('unexpected count');
       },
     });
-    expect(exceedsFileDiffLineLimit(unread, undefined)).toBe(false);
+    expect(oversizedFileDiffLineCount(unread, undefined)).toBeUndefined();
   });
 });

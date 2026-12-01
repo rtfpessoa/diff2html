@@ -2,12 +2,10 @@ import { Diff2HtmlConfig, parse } from '../../diff2html';
 import { filenameDiff } from '../../render-utils';
 import { DiffFile } from '../../types';
 
-function fileDiffLineCount(file: DiffFile): number {
-  return file.blocks.reduce((count, block) => count + block.lines.length, 0);
-}
-
-export function exceedsFileDiffLineLimit(file: DiffFile, limit?: number): boolean {
-  return limit !== undefined && fileDiffLineCount(file) > limit;
+export function oversizedFileDiffLineCount(file: DiffFile, limit?: number): number | undefined {
+  if (limit === undefined) return undefined;
+  const count = file.blocks.reduce((total, block) => total + block.lines.length, 0);
+  return count > limit ? count : undefined;
 }
 
 export function fileLabels(files: DiffFile[]): string[] {
@@ -84,7 +82,6 @@ export function mountFileViewer(
   viewer.append(label, message, display);
 
   interface Prompt {
-    button: HTMLButtonElement;
     warning: string;
   }
   const viewed = new Map<number, boolean>();
@@ -105,16 +102,13 @@ export function mountFileViewer(
   }
 
   function prepare(index: number): { body: HTMLElement; prompt?: Prompt } {
-    const file = files[index];
-    if (!exceedsFileDiffLineLimit(file, limit)) return { body: render(index) };
+    const oversizedCount = oversizedFileDiffLineCount(files[index], limit);
+    if (oversizedCount === undefined) return { body: render(index) };
 
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = 'Show anyway';
-    const prompt = {
-      button,
-      warning: `This file has ${fileDiffLineCount(file)} diff lines (limit: ${limit}). Rendering may be slow.`,
-    };
+    const prompt = { warning: `This file has ${oversizedCount} diff lines (limit: ${limit}). Rendering may be slow.` };
     const isCurrent = () =>
       viewer.parentNode === target &&
       active === index &&
@@ -129,10 +123,15 @@ export function mountFileViewer(
         const body = render(index);
         // User callbacks can synchronously switch files or remount the viewer during draw.
         if (!isCurrent()) return;
-        display.replaceChildren(body);
-        pending = undefined;
-        showStatus();
-        picker.focus();
+        commit(index, { body });
+        if (
+          viewer.parentNode === target &&
+          active === index &&
+          picker.selectedIndex === index &&
+          display.firstChild === body
+        ) {
+          picker.focus();
+        }
       } catch (_error) {
         if (isCurrent()) showStatus('Could not display this file.');
       } finally {
@@ -143,10 +142,18 @@ export function mountFileViewer(
   }
 
   function commit(index: number, view: ReturnType<typeof prepare>): void {
-    display.replaceChildren(view.body);
+    if (limit === undefined) {
+      // Keep the unguarded viewer's insertion order, including for custom templates.
+      display.replaceChildren(view.body);
+      active = index;
+      message.textContent = '';
+      return;
+    }
+    // Connecting a custom element can synchronously request another selection.
     pending = view.prompt;
     active = index;
     showStatus();
+    display.replaceChildren(view.body);
   }
 
   // Initialize the first view before taking ownership of the caller's target.
@@ -162,7 +169,9 @@ export function mountFileViewer(
 
     if (limit !== undefined && viewer.parentNode !== target) return;
     const request = ++selectionRequest;
-    const stillRequested = () => limit === undefined || (viewer.parentNode === target && selectionRequest === request);
+    const stillRequested = () =>
+      limit === undefined ||
+      (viewer.parentNode === target && selectionRequest === request && picker.selectedIndex === next);
     if (config.fileContentToggle && pending === undefined) {
       const checkbox = display.querySelector<HTMLInputElement>(viewedSelector);
       if (checkbox !== null) viewed.set(active, checkbox.checked);
