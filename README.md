@@ -218,8 +218,17 @@ Picking a file replaces the previous body; **Viewed** state is preserved while t
 always visible and replaces the usual collapsible file summary. Call the method again to replace the viewer with a new
 diff.
 
-This mode still reads the complete diff. It does not render pre-built HTML or reduce the cost of rendering one unusually
-large file. Use the all-files UI if you need browser search, scrolling, or printing across every file body at once. The
+This mode still reads the complete diff. It does not render pre-built HTML. Use the all-files UI if you need browser
+search, scrolling, or printing across every file body at once.
+
+Set `maxFileDiffLines` to limit how large a file the viewer renders automatically. For example, with
+`{ maxFileDiffLines: 5000 }`, selecting a file with more than 5,000 parsed diff lines shows a warning and a **Show
+anyway** button. The viewer asks again on each visit and never truncates the selected file. The limit counts context,
+deletions, and additions across hunks, not headers, EOF markers, or the extra cells in side-by-side view. Omit it to
+render each selection immediately. The limit must be a nonnegative safe integer; an invalid value throws a `RangeError`.
+
+This setting does not make rendering a large file faster once confirmed. It is separate from `diffMaxChanges` and
+`diffMaxLineLength`: those options act during parsing, and the viewer cannot restore content they discarded. The
 original `html()` and `new Diff2HtmlUI(...).draw()` are unchanged.
 
 The picker follows `colorScheme`. To restyle it, target `.d2h-file-viewer-picker`, `.d2h-file-viewer-select`,
