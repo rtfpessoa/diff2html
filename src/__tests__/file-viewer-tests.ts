@@ -12,6 +12,11 @@ describe('file viewer labels', () => {
     expect(fileLabels([])).toEqual([]);
   });
 
+  it('uses unique ordinals if a filename matches a generated occurrence label', () => {
+    const files = parse(change('review.js') + change('review.js') + change('review.js (1 of 2)'));
+    expect(fileLabels(files)).toEqual(['1. review.js', '2. review.js', '3. review.js (1 of 2)']);
+  });
+
   it('identifies deleted files by old path and displays both sides of a rename', () => {
     const diff = [
       'diff --git a/removal.js b/removal.js',

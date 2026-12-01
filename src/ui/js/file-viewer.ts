@@ -8,13 +8,17 @@ export function fileLabels(files: DiffFile[]): string[] {
   for (const label of labels) totals.set(label, (totals.get(label) ?? 0) + 1);
 
   const seen = new Map<string, number>();
-  return labels.map(label => {
+  const decorated = labels.map(label => {
     const total = totals.get(label)!;
     if (total === 1) return label;
     const occurrence = (seen.get(label) ?? 0) + 1;
     seen.set(label, occurrence);
     return `${label} (${occurrence} of ${total})`;
   });
+  // A real filename can already end with the generated occurrence suffix.
+  return new Set(decorated).size === decorated.length
+    ? decorated
+    : labels.map((label, index) => `${index + 1}. ${label}`);
 }
 
 export function getFileContent(control: HTMLElement, selector: string): Element | null | undefined {
@@ -39,7 +43,7 @@ function restoreViewed(body: HTMLElement, viewed: boolean): void {
 export function mountFileViewer(
   target: HTMLElement,
   diffInput: string | DiffFile[],
-  config: Diff2HtmlConfig,
+  config: Diff2HtmlConfig & { fileContentToggle?: boolean },
   drawFile: (body: HTMLElement, file: DiffFile) => void,
 ): void {
   const files = typeof diffInput === 'string' ? parse(diffInput, config) : [...diffInput];
@@ -73,7 +77,7 @@ export function mountFileViewer(
     const body = document.createElement('div');
     drawFile(body, files[index]);
     const saved = viewed.get(index);
-    if (saved !== undefined) restoreViewed(body, saved);
+    if (config.fileContentToggle && saved !== undefined) restoreViewed(body, saved);
     return body;
   }
 
@@ -88,8 +92,10 @@ export function mountFileViewer(
     }
     if (next === active) return;
 
-    const checkbox = display.querySelector<HTMLInputElement>(viewedSelector);
-    if (checkbox !== null) viewed.set(active, checkbox.checked);
+    if (config.fileContentToggle) {
+      const checkbox = display.querySelector<HTMLInputElement>(viewedSelector);
+      if (checkbox !== null) viewed.set(active, checkbox.checked);
+    }
     try {
       // A failed template or highlighter must not replace the active file or its handlers.
       display.replaceChildren(render(next));

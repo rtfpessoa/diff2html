@@ -57,7 +57,12 @@ export class Diff2HtmlUI {
     options: Diff2HtmlFileViewerConfig = {},
     hljs?: HLJSApi,
   ): void {
-    const config = { ...options, drawFileList: false, fileListToggle: false };
+    const config = {
+      fileContentToggle: defaultDiff2HtmlUIConfig.fileContentToggle,
+      ...options,
+      drawFileList: false,
+      fileListToggle: false,
+    };
     mountFileViewer(target, diffInput, config, (body, file) => new Diff2HtmlUI(body, [file], config, hljs).draw());
   }
 
