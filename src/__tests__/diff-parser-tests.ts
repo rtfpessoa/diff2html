@@ -1384,6 +1384,17 @@ describe('DiffParser', () => {
       ]);
     });
 
+    it('should preserve space-delimited date labels without timezone or tab', () => {
+      const diff =
+        '--- snapshot 2025-04-06 13:33:10\n' + '+++ snapshot 2025-04-07 09:10:40\n' + '@@ -1 +1 @@\n' + '-a\n' + '+b\n';
+      const [file] = parse(diff);
+      expect([file.oldName, file.newName, file.language]).toEqual([
+        'snapshot 2025-04-06 13:33:10',
+        'snapshot 2025-04-07 09:10:40',
+        undefined,
+      ]);
+    });
+
     it('should parse unified non git diff', () => {
       const diff =
         '--- a/sample.js\n' + '+++ b/sample.js\n' + '@@ -1 +1,2 @@\n' + '-test\n' + '+test1r\n' + '+test2r\n';
