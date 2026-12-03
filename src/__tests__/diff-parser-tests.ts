@@ -2594,6 +2594,28 @@ describe('DiffParser', () => {
       `);
     });
 
+    it('should parse unix diff binary files whose names have no a/ b/ prefix', () => {
+      const diff =
+        'Binary files old/image.gif and new/image.gif differ\n' +
+        '--- old/test.json\t2023-01-10 09:43:07.832404870 +0800\n' +
+        '+++ new/test.json\t2023-01-10 09:43:12.708373605 +0800\n' +
+        '@@ -1 +1 @@\n' +
+        '-{"list": [1, 2]}\n' +
+        '+{"list": [1, 2, 3]}\n';
+      const result = parse(diff);
+      expect(result.map(file => [file.oldName, file.newName, file.isBinary])).toEqual([
+        ['old/image.gif', 'new/image.gif', true],
+        ['old/test.json', 'new/test.json', undefined],
+      ]);
+    });
+
+    it('should keep " and " inside prefixed unix diff binary file names', () => {
+      const result = parse('Binary files a/rock and roll.bin and b/rock and roll.bin differ\n');
+      expect(result.map(file => [file.oldName, file.newName, file.isBinary])).toEqual([
+        ['rock and roll.bin', 'rock and roll.bin', true],
+      ]);
+    });
+
     it('should keep "\\ No newline at end of file" text inside content lines', () => {
       const diff =
         'diff --git a/fix.patch b/fix.patch\n' +

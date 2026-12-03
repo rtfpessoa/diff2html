@@ -373,7 +373,8 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
 
     if (line.startsWith('Binary files') && !currentFile?.isGitDiff) {
       startFile();
-      if ((values = unixDiffBinaryStart.exec(line))) {
+      // names with a git-style prefix split reliably; plain diff -r names have none
+      if ((values = unixDiffBinaryStart.exec(line) ?? binaryFiles.exec(line))) {
         possibleOldName = getFilename(values[1], config.srcPrefix);
         possibleNewName = getFilename(values[2], config.dstPrefix);
       }
