@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { parse } from '../diff-parser';
 
 describe('DiffParser', () => {

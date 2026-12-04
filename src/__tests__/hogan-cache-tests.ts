@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import HoganJsUtils from '../hoganjs-utils';
 import { CSSLineClass } from '../render-utils';
 

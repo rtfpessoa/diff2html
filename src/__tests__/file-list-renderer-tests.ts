@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { FileListRenderer } from '../file-list-renderer';
 import HoganJsUtils from '../hoganjs-utils';
 import { ColorSchemeType } from '../types';
