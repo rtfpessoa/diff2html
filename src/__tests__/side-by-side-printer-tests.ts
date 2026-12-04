@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import SideBySideRenderer from '../side-by-side-renderer';
 import HoganJsUtils from '../hoganjs-utils';
 import { LineType, DiffLine, DiffFile, LineMatchingType } from '../types';

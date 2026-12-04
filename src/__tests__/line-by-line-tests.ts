@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import LineByLineRenderer from '../line-by-line-renderer';
 import HoganJsUtils from '../hoganjs-utils';
 import { LineType, DiffFile, LineMatchingType } from '../types';

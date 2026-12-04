@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { escapeForHtml, getHtmlId, filenameDiff, diffHighlight } from '../render-utils';
 import { DiffStyleType, LineMatchingType } from '../types';
 

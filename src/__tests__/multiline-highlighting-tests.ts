@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest';
 import { isHighlightMarkup, selectHunkLines, splitHighlightedLines } from '../ui/js/highlight.js-helpers';
 import { shouldHighlightHunks } from '../ui/js/highlight-hunks';
 
@@ -71,7 +72,7 @@ describe('selectHunkLines', () => {
   it('chooses the new result once for unified context without conflating split targets', () => {
     const old = ['deleted', 'shared', 'left context'];
     const next = ['inserted', 'shared', 'right context'];
-    const highlightSide = jest.fn().mockReturnValueOnce(['d', 'old', 'l']).mockReturnValueOnce(['i', 'new', 'r']);
+    const highlightSide = vi.fn().mockReturnValueOnce(['d', 'old', 'l']).mockReturnValueOnce(['i', 'new', 'r']);
     expect(selectHunkLines([old, next], text, highlightSide)).toEqual(
       new Map([
         ['deleted', 'd'],
@@ -85,13 +86,13 @@ describe('selectHunkLines', () => {
   });
 
   it('highlights only the present side of a one-sided hunk', () => {
-    const highlightSide = jest.fn().mockReturnValue(['inserted']);
+    const highlightSide = vi.fn().mockReturnValue(['inserted']);
     expect(selectHunkLines([[], ['target']], text, highlightSide)).toEqual(new Map([['target', 'inserted']]));
     expect(highlightSide.mock.calls).toEqual([[['target']]]);
   });
 
   it('declines all results if either side cannot be projected', () => {
-    const highlightSide = jest.fn().mockReturnValueOnce(['old']).mockReturnValueOnce(null);
+    const highlightSide = vi.fn().mockReturnValueOnce(['old']).mockReturnValueOnce(null);
     expect(selectHunkLines([['target'], ['target']], text, highlightSide)).toBeNull();
     expect(highlightSide).toHaveBeenCalledTimes(2);
     highlightSide.mockReturnValueOnce([]);
@@ -100,7 +101,7 @@ describe('selectHunkLines', () => {
 
   it('declines both sides before highlighting if either exceeds 256 logical lines', () => {
     const side = Array<string>(256).fill('');
-    const highlightSide = jest.fn((lines: string[]) => lines);
+    const highlightSide = vi.fn((lines: string[]) => lines);
     expect(selectHunkLines([['old'], side], text, highlightSide)).not.toBeNull();
     expect(highlightSide).toHaveBeenCalledTimes(2);
     highlightSide.mockClear();
@@ -110,7 +111,7 @@ describe('selectHunkLines', () => {
 
   it('counts snippet separators and UTF-16 code units toward the 32 Ki budget', () => {
     const first = '😀'.repeat(16383);
-    const highlightSide = jest.fn((lines: string[]) => lines);
+    const highlightSide = vi.fn((lines: string[]) => lines);
     expect(selectHunkLines([[first, 'x'], []], text, highlightSide)).not.toBeNull();
     expect(highlightSide).toHaveBeenCalledTimes(1);
     highlightSide.mockClear();
