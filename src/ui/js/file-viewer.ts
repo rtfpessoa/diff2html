@@ -1,6 +1,6 @@
 import { Diff2HtmlConfig, parse } from '../../diff2html';
-import { filenameDiff } from '../../render-utils';
-import { DiffFile } from '../../types';
+import { colorSchemeToCss, filenameDiff } from '../../render-utils';
+import { ColorSchemeType, DiffFile } from '../../types';
 
 export function fileLabels(files: DiffFile[]): string[] {
   const labels = files.map(filenameDiff);
@@ -49,7 +49,7 @@ export function mountFileViewer(
   const files = typeof diffInput === 'string' ? parse(diffInput, config) : [...diffInput];
   const document = target.ownerDocument;
   const viewer = document.createElement('div');
-  viewer.className = 'd2h-file-viewer';
+  viewer.className = `d2h-file-viewer ${colorSchemeToCss(config.colorScheme ?? ColorSchemeType.LIGHT)}`;
   if (files.length === 0) {
     viewer.textContent = 'No changed files';
     target.replaceChildren(viewer);
@@ -57,7 +57,9 @@ export function mountFileViewer(
   }
 
   const label = document.createElement('label');
+  label.className = 'd2h-file-viewer-picker';
   const picker = document.createElement('select');
+  picker.className = 'd2h-file-viewer-select';
   label.append('Changed file ', picker);
   for (const [index, name] of fileLabels(files).entries()) {
     const option = document.createElement('option');
@@ -67,8 +69,10 @@ export function mountFileViewer(
   }
 
   const message = document.createElement('div');
+  message.className = 'd2h-file-viewer-status';
   message.setAttribute('role', 'status');
   const display = document.createElement('div');
+  display.className = 'd2h-file-viewer-body';
   viewer.append(label, message, display);
 
   const viewed = new Map<number, boolean>();

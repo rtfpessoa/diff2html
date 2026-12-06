@@ -222,6 +222,9 @@ This mode still reads the complete diff. It does not render pre-built HTML or re
 large file. Use the all-files UI if you need browser search, scrolling, or printing across every file body at once. The
 original `html()` and `new Diff2HtmlUI(...).draw()` are unchanged.
 
+The picker follows `colorScheme`. To restyle it, target `.d2h-file-viewer-picker`, `.d2h-file-viewer-select`,
+`.d2h-file-viewer-status`, and `.d2h-file-viewer-body`.
+
 The full and slim UI bundles use their bundled highlighter. With the base UI, supply a Highlight.js implementation as
 the fourth argument or set `highlight: false`.
 
