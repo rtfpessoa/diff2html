@@ -142,9 +142,9 @@ function prepareOutput(content: string): string {
     case 'node':
       return `(function() {
 if (!!!global.${variableName}) global.${variableName} = {};
-var Hogan = require("@profoundlogic/hogan);
+var Hogan = require("@profoundlogic/hogan");
 ${content}
-${!options.outputdir ? `module.exports = global.${variableName};\n` : ''})();`;
+${!options.outputdir ? `module.exports = global.${variableName};\n` : ''}})();`;
 
     case 'ts':
       return `import Hogan from "@profoundlogic/hogan";
