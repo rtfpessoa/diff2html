@@ -89,6 +89,8 @@ export function mountFileViewer(
     warning: string;
   }
   const viewed = new Map<number, boolean>();
+  // Files the user chose to show anyway; like Viewed, remembered while the viewer is mounted.
+  const confirmed = new Set<number>();
   let active = 0;
   let pending: Prompt | undefined;
   let selectionRequest = 0;
@@ -106,7 +108,7 @@ export function mountFileViewer(
   }
 
   function prepare(index: number): { body: HTMLElement; prompt?: Prompt } {
-    const oversizedCount = oversizedFileDiffLineCount(files[index], limit);
+    const oversizedCount = confirmed.has(index) ? undefined : oversizedFileDiffLineCount(files[index], limit);
     if (oversizedCount === undefined) return { body: render(index) };
 
     const button = document.createElement('button');
@@ -127,6 +129,7 @@ export function mountFileViewer(
         const body = render(index);
         // User callbacks can synchronously switch files or remount the viewer during draw.
         if (!isCurrent()) return;
+        confirmed.add(index);
         commit(index, { body });
         if (
           viewer.parentNode === target &&

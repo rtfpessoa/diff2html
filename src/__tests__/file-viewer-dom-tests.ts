@@ -112,3 +112,64 @@ describe('file viewer', () => {
     expect(viewerClasses(ColorSchemeType.AUTO)).toEqual(['d2h-file-viewer', 'd2h-auto-color-scheme']);
   });
 });
+
+describe('file viewer size guard', () => {
+  const large = (path: string) =>
+    [
+      `diff --git a/${path} b/${path}`,
+      `--- a/${path}`,
+      `+++ b/${path}`,
+      '@@ -1,3 +1,3 @@',
+      ' keep',
+      '-old',
+      '+new',
+      ' keep',
+      '',
+    ].join('\n');
+  const guardedDiff = change('small.js') + large('large.js') + large('other.js');
+  const showAnyway = (target: HTMLElement) =>
+    Array.from(target.querySelectorAll('button')).find(button => button.textContent === 'Show anyway');
+
+  it('asks before rendering a file over the limit', () => {
+    const target = mount(guardedDiff, { maxFileDiffLines: 3 });
+
+    select(target, 1);
+
+    expect(renderedNames(target)).toEqual([]);
+    expect(showAnyway(target)).toBeDefined();
+    expect(status(target)).toBe('This file has 4 diff lines (limit: 3). Rendering may be slow.');
+
+    showAnyway(target)!.click();
+    expect(renderedNames(target)).toEqual(['large.js']);
+    expect(status(target)).toBe('');
+  });
+
+  it('does not ask again for a file that was already shown', () => {
+    const target = mount(guardedDiff, { maxFileDiffLines: 3 });
+    select(target, 1);
+    showAnyway(target)!.click();
+    viewedInput(target).closest<HTMLElement>('.d2h-file-collapse')!.click();
+
+    select(target, 0);
+    select(target, 1);
+
+    expect(showAnyway(target)).toBeUndefined();
+    expect(renderedNames(target)).toEqual(['large.js']);
+    expect([viewedInput(target).checked, isCollapsed(target)]).toEqual([true, true]);
+
+    select(target, 2);
+    expect(showAnyway(target)).toBeDefined();
+    expect(renderedNames(target)).toEqual([]);
+  });
+
+  it('asks again after the viewer is mounted again', () => {
+    const target = mount(guardedDiff, { maxFileDiffLines: 3 });
+    select(target, 1);
+    showAnyway(target)!.click();
+
+    Diff2HtmlUI.mountFileViewer(target, guardedDiff, { highlight: false, maxFileDiffLines: 3 });
+    select(target, 1);
+
+    expect(showAnyway(target)).toBeDefined();
+  });
+});

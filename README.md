@@ -223,9 +223,10 @@ search, scrolling, or printing across every file body at once.
 
 Set `maxFileDiffLines` to limit how large a file the viewer renders automatically. For example, with
 `{ maxFileDiffLines: 5000 }`, selecting a file with more than 5,000 parsed diff lines shows a warning and a **Show
-anyway** button. The viewer asks again on each visit and never truncates the selected file. The limit counts context,
-deletions, and additions across hunks, not headers, EOF markers, or the extra cells in side-by-side view. Omit it to
-render each selection immediately. The limit must be a nonnegative safe integer; an invalid value throws a `RangeError`.
+anyway** button. Once shown, the file renders without asking again while the viewer is mounted, the same way **Viewed**
+is remembered. The viewer never truncates the selected file. The limit counts context, deletions, and additions across
+hunks, not headers, EOF markers, or the extra cells in side-by-side view. Omit it to render each selection immediately.
+The limit must be a nonnegative safe integer; an invalid value throws a `RangeError`.
 
 This setting does not make rendering a large file faster once confirmed. It is separate from `diffMaxChanges` and
 `diffMaxLineLength`: those options act during parsing, and the viewer cannot restore content they discarded. The
