@@ -42,6 +42,7 @@ export interface RenderConfig {
   diffStyle?: DiffStyleType;
   colorScheme?: ColorSchemeType;
   wrapLines?: boolean;
+  showInvisibles?: boolean;
 }
 
 export const defaultRenderConfig = {
@@ -51,6 +52,7 @@ export const defaultRenderConfig = {
   diffStyle: DiffStyleType.WORD,
   colorScheme: ColorSchemeType.LIGHT,
   wrapLines: false,
+  showInvisibles: false,
 };
 
 const separator = '/';
@@ -115,6 +117,22 @@ export function escapeForHtml(str: string): string {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#x27;')
     .replace(/\//g, '&#x2F;');
+}
+
+// eslint-disable-next-line no-control-regex -- control characters are what this matches
+const invisibleCharacters = /[\u0000-\u0008\u000a-\u001f\u007f]/g;
+const controlPicturesStart = 0x2400;
+const deletePicture = '\u2421';
+
+/**
+ * Replaces control characters, except tab, in escaped line content with visible Unicode control pictures
+ */
+export function markInvisibles(content: string): string {
+  return content.replace(invisibleCharacters, character => {
+    const code = character.charCodeAt(0);
+    const picture = code === 0x7f ? deletePicture : String.fromCharCode(controlPicturesStart + code);
+    return `<span class="d2h-invisible">${picture}</span>`;
+  });
 }
 
 export function prepareNoNewlineMarker(marker: string): DiffLineParts & { type: CSSLineClass } {

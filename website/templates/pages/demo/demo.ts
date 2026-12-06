@@ -254,6 +254,7 @@ type Elements = {
     fileViewer: HTMLInputElement;
     drawFileList: HTMLInputElement;
     wrapLines: HTMLInputElement;
+    showInvisibles: HTMLInputElement;
     highlightMultiline: HTMLInputElement;
   };
 };
@@ -307,6 +308,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       fileViewer: getHTMLInputElementById('diff-url-options-file-viewer'),
       drawFileList: getHTMLInputElementById('diff-url-options-show-files'),
       wrapLines: getHTMLInputElementById('diff-url-options-wrap-lines'),
+      showInvisibles: getHTMLInputElementById('diff-url-options-show-invisibles'),
       highlightMultiline: getHTMLInputElementById('diff-url-options-highlight-multiline'),
     },
   };
@@ -340,6 +342,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   elements.checkboxes.drawFileList.disabled = config.fileViewer === true;
   elements.checkboxes.drawFileList.checked = Boolean(config.drawFileList);
   elements.checkboxes.wrapLines.checked = config.wrapLines === true;
+  elements.checkboxes.showInvisibles.checked = config.showInvisibles === true;
   elements.checkboxes.highlightMultiline.checked = config.highlightMultiline !== false;
   if (config.matching) elements.options.matching.value = config.matching;
   if (config.matchWordsThreshold) elements.options.wordsThreshold.value = config.matchWordsThreshold.toString();
