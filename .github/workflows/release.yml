@@ -7,6 +7,11 @@ on:
 permissions:
   contents: read
 
+# Two pushes close together must not compute the same version from the same tags.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   test-and-publish:
     if: github.repository == 'rtfpessoa/diff2html' && github.event_name == 'push' && github.ref == 'refs/heads/master'
