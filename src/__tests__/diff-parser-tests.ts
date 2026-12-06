@@ -1323,6 +1323,108 @@ describe('DiffParser', () => {
       `);
     });
 
+    it('should strip unified diff timestamps without timezone', () => {
+      const diff =
+        '--- file1.js\t2025-04-06 13:33:10\n' +
+        '+++ file2.js\t2025-04-07 09:10:40\n' +
+        '@@ -1 +1 @@\n' +
+        '-a\n' +
+        '+b\n';
+      const [file] = parse(diff);
+      expect(file.oldName).toBe('file1.js');
+      expect(file.newName).toBe('file2.js');
+      expect(file.language).toBe('js');
+    });
+
+    it('should strip unified diff timestamps with fractional seconds and without timezone', () => {
+      const diff =
+        '--- file1.ts\t2025-04-06 13:33:10.123456\n' +
+        '+++ file2.ts\t2025-04-07 09:10:40.654321\n' +
+        '@@ -1 +1 @@\n' +
+        '-a\n' +
+        '+b\n';
+      const [file] = parse(diff);
+      expect([file.oldName, file.newName, file.language]).toEqual(['file1.ts', 'file2.ts', 'ts']);
+    });
+
+    it('should strip unified diff timestamps without timezone when filenames contain spaces or quotes', () => {
+      const diffs = [
+        '--- my file.js\t2025-04-06 13:33:10\n' +
+          '+++ my file.js\t2025-04-07 09:10:40\n' +
+          '@@ -1 +1 @@\n' +
+          '-a\n' +
+          '+b\n',
+        '--- "quoted file.js"\t2025-04-06 13:33:10\n' +
+          '+++ "quoted file.js"\t2025-04-07 09:10:40\n' +
+          '@@ -1 +1 @@\n' +
+          '-a\n' +
+          '+b\n',
+      ].join('\n');
+      const [spaceFile, quotedFile] = parse(diffs);
+      expect([spaceFile.oldName, spaceFile.newName, spaceFile.language]).toEqual(['my file.js', 'my file.js', 'js']);
+      expect([quotedFile.oldName, quotedFile.newName, quotedFile.language]).toEqual([
+        'quoted file.js',
+        'quoted file.js',
+        'js',
+      ]);
+    });
+
+    it('should preserve filenames containing a date and extension when no timestamp is present', () => {
+      const diff =
+        '--- backup 2025-04-06 13:33:10.log\n' +
+        '+++ backup 2025-04-07 09:10:40.log\n' +
+        '@@ -1 +1 @@\n' +
+        '-a\n' +
+        '+b\n';
+      const [file] = parse(diff);
+      expect([file.oldName, file.newName, file.language]).toEqual([
+        'backup 2025-04-06 13:33:10.log',
+        'backup 2025-04-07 09:10:40.log',
+        'log',
+      ]);
+    });
+
+    it('should preserve space-delimited date labels without timezone or tab', () => {
+      const diff =
+        '--- snapshot 2025-04-06 13:33:10\n' + '+++ snapshot 2025-04-07 09:10:40\n' + '@@ -1 +1 @@\n' + '-a\n' + '+b\n';
+      const [file] = parse(diff);
+      expect([file.oldName, file.newName, file.language]).toEqual([
+        'snapshot 2025-04-06 13:33:10',
+        'snapshot 2025-04-07 09:10:40',
+        undefined,
+      ]);
+    });
+
+    it('should strip tab-separated labels from other unified diff tools', () => {
+      const headers = [
+        // OpenBSD diff and ctime-style dates
+        ['--- foo.js\tMon Apr  6 13:33:10 2025', '+++ foo.js\tTue Apr  7 09:10:40 2025'],
+        // Mercurial
+        ['--- a/foo.js\tThu Jan 01 00:00:00 1970 +0000', '+++ b/foo.js\tMon Apr 06 13:33:10 2025 +0200'],
+        // Subversion
+        ['--- foo.js\t(revision 123)', '+++ foo.js\t(working copy)'],
+      ];
+      const diff = headers
+        .map(([oldHeader, newHeader]) => `${oldHeader}\n${newHeader}\n@@ -1 +1 @@\n-a\n+b\n`)
+        .join('');
+      expect(parse(diff).map(file => [file.oldName, file.newName, file.language])).toEqual([
+        ['foo.js', 'foo.js', 'js'],
+        ['foo.js', 'foo.js', 'js'],
+        ['foo.js', 'foo.js', 'js'],
+      ]);
+    });
+
+    it('should strip the timestamp after a GNU diff quoted filename containing a tab', () => {
+      const diff =
+        '--- "x\\ty.js"\t2026-12-06 10:47:45.862147518 +0000\n' +
+        '+++ "z w.js"\t2026-12-06 10:47:45.862147518 +0000\n' +
+        '@@ -1 +1 @@\n' +
+        '-a\n' +
+        '+b\n';
+      const [file] = parse(diff);
+      expect([file.oldName, file.newName, file.language]).toEqual(['x\ty.js', 'z w.js', 'js']);
+    });
+
     it('should parse unified non git diff', () => {
       const diff =
         '--- a/sample.js\n' + '+++ b/sample.js\n' + '@@ -1 +1,2 @@\n' + '-test\n' + '+test1r\n' + '+test2r\n';

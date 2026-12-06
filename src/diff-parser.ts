@@ -78,7 +78,13 @@ function getHeaderFilename(line: string, isGitDiff: boolean, extraPrefix?: strin
     // Git may put a tab after the path, outside the quotes. Strip it before unquoting.
     path = path.slice(0, -1);
   } else if (!isGitDiff && !isQuotedFilename(path)) {
-    // Unified diff (diff command) can append a timestamp, e.g. 2016-10-25 11:37:14.000000000 +0200.
+    // Unified diff tools write `<name>\t<label>`, where the label is a timestamp in any format
+    // (GNU, BSD/macOS, OpenBSD, Mercurial) or a revision (Subversion). GNU diff quotes names that
+    // contain a tab, so the first tab ends the name.
+    const tab = path.indexOf('\t');
+    if (tab !== -1) path = path.slice(0, tab);
+    // A copy with its tabs turned into spaces can still end with a GNU timestamp,
+    // e.g. 2016-10-25 11:37:14.000000000 +0200.
     path = path.replace(/\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)? [+-]\d{4}.*$/, '');
   }
   return getFilename(path, extraPrefix);
