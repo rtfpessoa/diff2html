@@ -324,8 +324,7 @@ export default class SideBySideRenderer {
       lineClass: line !== undefined ? lineClass : `${lineClass} d2h-code-side-emptyplaceholder`,
       contentClass: line !== undefined ? contentClass : `${contentClass} d2h-code-side-emptyplaceholder`,
       prefix: line?.prefix === ' ' ? '&nbsp;' : line?.prefix,
-      content:
-        line !== undefined && this.config.showInvisibles ? renderUtils.markInvisibles(line.content) : line?.content,
+      content: line !== undefined ? renderUtils.renderLineContent(line.content, this.config.showInvisibles) : undefined,
       lineNumber: line?.number,
     };
   }

@@ -273,7 +273,7 @@ export default class LineByLineRenderer {
       lineClass: 'd2h-code-linenumber',
       contentClass: 'd2h-code-line',
       prefix: line.prefix === ' ' ? '&nbsp;' : line.prefix,
-      content: this.config.showInvisibles ? renderUtils.markInvisibles(line.content) : line.content,
+      content: renderUtils.renderLineContent(line.content, this.config.showInvisibles),
       lineNumber: lineNumberHtml,
       line,
       file,

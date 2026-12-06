@@ -30,15 +30,15 @@ const binaryFiles = new RegExp(`^Binary files (${binaryFilenamePattern}) and (${
 const trailingCarriageReturns = /\r+$/;
 
 /**
- * Splits a diff into lines, using its first line break to tell a line ending apart from line content: a carriage
- * return right before a line ending (a windows line ending inside a unix diff, or an extra one inside a windows diff)
- * is kept, while a lone carriage return still ends a line, as in old Mac OS diffs.
+ * Splits a diff into lines, using its first line break to tell a line ending apart from line content: carriage
+ * returns right before a line ending (a windows line ending inside a unix diff, or extra ones inside a windows diff)
+ * are kept, while a lone carriage return still ends a line, so diffs that mix line endings keep parsing as before.
  */
 function splitDiffLines(diffInput: string): string[] {
   const firstLineBreak = /\r\n|\r|\n/.exec(diffInput)?.[0];
-  if (firstLineBreak === '\r\n') return diffInput.split(/\r\n|\n|\r(?!\r?\n)/);
+  if (firstLineBreak === '\r\n') return diffInput.split(/\r\n|\n|\r(?!\r*\n)/);
   if (firstLineBreak === '\r') return diffInput.split(/\r\n?|\n/);
-  return diffInput.split(/\n|\r(?!\r?\n)/);
+  return diffInput.split(/\n|\r(?!\r*\n)/);
 }
 
 // `diff -r` writes `Binary files DIR1/path and DIR2/path differ` unquoted, so a path can contain " and ".

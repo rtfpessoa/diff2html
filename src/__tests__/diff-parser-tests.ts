@@ -164,6 +164,14 @@ describe('DiffParser', () => {
         expect(contents(diff)).toEqual(['-a\r', '+a']);
       });
 
+      it('should keep several carriage returns before a line ending and the no newline marker after them', () => {
+        const diff = '--- a/sample\n+++ b/sample\n@@ -1 +1 @@\n-a\r\r\r\n\\ No newline at end of file\n+a\n';
+        const [line] = parse(diff)[0].blocks[0].lines;
+
+        expect(line.content).toBe('-a\r\r\r');
+        expect(line.noNewline).toBe('\\ No newline at end of file');
+      });
+
       it('should accept unix line endings mixed into a windows diff', () => {
         const diff = '--- a/sample\r\n+++ b/sample\n@@ -1 +1 @@\r\n-a\n+b\r\n';
 
