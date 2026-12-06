@@ -57,6 +57,28 @@ describe('showInvisibles', () => {
     },
   );
 
+  it.each([OutputFormatType.LINE_BY_LINE, OutputFormatType.SIDE_BY_SIDE])(
+    'should mark a changed windows line ending in %s',
+    outputFormat => {
+      const lineEndingDiff = '--- a/notes.txt\n+++ b/notes.txt\n@@ -1 +1 @@\n-text\r\n+text\n';
+      const output = html(lineEndingDiff, { drawFileList: false, outputFormat, showInvisibles: true });
+
+      expect(output).toContain(`<del>${marker('␍')}</del>`);
+      expect(output).not.toContain('\r');
+    },
+  );
+
+  it.each([OutputFormatType.LINE_BY_LINE, OutputFormatType.SIDE_BY_SIDE])(
+    'should leave no raw carriage return in the page when the option is off in %s',
+    outputFormat => {
+      const crlfFileDiff = '--- a/notes.txt\n+++ b/notes.txt\n@@ -1,2 +1,2 @@\n-old\r\n+new\r\n same\r\n';
+      const output = html(crlfFileDiff, { drawFileList: false, outputFormat });
+
+      expect(output).not.toContain('\r');
+      expect(output).not.toContain('d2h-invisible');
+    },
+  );
+
   it('should keep markers when the UI highlights the code', () => {
     const target = document.createElement('div');
     new Diff2HtmlUI(target, diff, { drawFileList: false, showInvisibles: true }, hljs).draw();

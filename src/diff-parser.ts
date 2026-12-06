@@ -27,6 +27,19 @@ const unixDiffBinaryStart = new RegExp(
   `^Binary files (${prefixedFilenamePattern}) and (${prefixedFilenamePattern}) differ$`,
 );
 const binaryFiles = new RegExp(`^Binary files (${binaryFilenamePattern}) and (${binaryFilenamePattern}) differ$`);
+const trailingCarriageReturns = /\r+$/;
+
+/**
+ * Splits a diff into lines, using its first line break to tell a line ending apart from line content: carriage
+ * returns right before a line ending (a windows line ending inside a unix diff, or extra ones inside a windows diff)
+ * are kept, while a lone carriage return still ends a line, so diffs that mix line endings keep parsing as before.
+ */
+function splitDiffLines(diffInput: string): string[] {
+  const firstLineBreak = /\r\n|\r|\n/.exec(diffInput)?.[0];
+  if (firstLineBreak === '\r\n') return diffInput.split(/\r\n|\n|\r(?!\r*\n)/);
+  if (firstLineBreak === '\r') return diffInput.split(/\r\n?|\n/);
+  return diffInput.split(/\n|\r(?!\r*\n)/);
+}
 
 // `diff -r` writes `Binary files DIR1/path and DIR2/path differ` unquoted, so a path can contain " and ".
 // Both sides end with the same relative path, so split where the two names share the longest suffix.
@@ -167,7 +180,8 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
   const combinedNewFile = /^new file mode (\d{6})/;
   const combinedDeletedFile = /^deleted file mode (\d{6}),(\d{6})/;
 
-  const diffLines = diffInput.replace(/\r\n?/g, '\n').split('\n');
+  const rawLines = splitDiffLines(diffInput);
+  const diffLines = rawLines.map(line => line.replace(trailingCarriageReturns, ''));
   const isFormatPatch = formatPatchEnvelope.test(diffLines[0]);
   let inPatchSignature = false;
 
@@ -369,7 +383,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     if (line.startsWith('\\ ')) {
       const lines = currentBlock?.lines;
       const previous = lines?.[lines.length - 1];
-      if (previous && previous.content === diffLines[lineIndex - 1]) previous.noNewline = line;
+      if (previous && previous.content === rawLines[lineIndex - 1]) previous.noNewline = line;
       return;
     }
 
@@ -515,7 +529,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
      * 3. Context line starts with: <SPACE>
      */
     if (currentBlock && (line.startsWith('+') || line.startsWith('-') || line.startsWith(' '))) {
-      createLine(line);
+      createLine(rawLines[lineIndex]);
       return;
     }
 
