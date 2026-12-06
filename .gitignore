@@ -44,3 +44,6 @@ bower_components/
 /lib/
 # ESNext library
 /lib-esm/
+
+# Claude Code local settings
+.claude/settings.local.json
