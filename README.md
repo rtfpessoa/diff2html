@@ -417,8 +417,9 @@ The HTML output accepts a Javascript object with configuration. Possible options
   sides of each row aligned. Turn wrapping off to select multiple lines on one side without including the other side.
   Diff2HtmlUI applies the option when given diff input; it does not re-render existing HTML.
 - `showInvisibles`: show control characters other than tab, such as `\0`, as Unicode control pictures (`␀`), default is
-  `false`. Each marker is wrapped in a `d2h-invisible` span. Line endings are normalized while parsing, so `\r` is not
-  shown.
+  `false`. Each marker is wrapped in a `d2h-invisible` span. A carriage return that is part of a line, such as a Windows
+  line ending in a diff that uses Unix line endings, shows as `␍`, so a line that only changed its line ending is
+  visible. The diff's own line endings are not shown.
 - `drawFileList`: show a file list before the diff: `true` or `false`, default is `true`
 - `srcPrefix`: add a prefix to all source (before changes) filepaths, default is `''`. Should match the prefix used when
   [generating the diff](https://git-scm.com/docs/git-diff#Documentation/git-diff.txt---src-prefixltprefixgt).

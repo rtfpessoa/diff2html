@@ -149,6 +149,48 @@ describe('DiffParser', () => {
       `);
     });
 
+    describe('carriage returns in line content', () => {
+      const contents = (diff: string): string[] => parse(diff)[0].blocks[0].lines.map(line => line.content);
+
+      it('should keep a carriage return that ends a content line in a unix diff', () => {
+        const diff = '--- a/sample\n+++ b/sample\n@@ -1,2 +1,2 @@\n-a\r\n+a\n same\r\n';
+
+        expect(contents(diff)).toEqual(['-a\r', '+a', ' same\r']);
+      });
+
+      it('should keep one carriage return of a windows line ending inside a windows diff', () => {
+        const diff = '--- a/sample\r\n+++ b/sample\r\n@@ -1 +1 @@\r\n-a\r\r\n+a\r\n';
+
+        expect(contents(diff)).toEqual(['-a\r', '+a']);
+      });
+
+      it('should accept unix line endings mixed into a windows diff', () => {
+        const diff = '--- a/sample\r\n+++ b/sample\n@@ -1 +1 @@\r\n-a\n+b\r\n';
+
+        expect(contents(diff)).toEqual(['-a', '+b']);
+      });
+
+      it('should strip carriage returns from headers and file names in a unix diff', () => {
+        const diff =
+          'diff --git a/sample b/sample\r\n' +
+          'index 0000001..0ddf2ba 100644\r\n' +
+          '--- a/sample\r\n' +
+          '+++ b/sample\r\n' +
+          '@@ -1 +1 @@\r\n' +
+          '-a\r\n' +
+          '\\ No newline at end of file\r\n' +
+          '+b\n';
+        const [file] = parse(diff.replace('diff --git a/sample b/sample\r\n', 'diff --git a/sample b/sample\n'));
+
+        expect(file.oldName).toBe('sample');
+        expect(file.newName).toBe('sample');
+        expect(file.checksumAfter).toBe('0ddf2ba');
+        expect(file.blocks[0].header).toBe('@@ -1 +1 @@');
+        expect(file.blocks[0].lines.map(line => line.content)).toEqual(['-a\r', '+b']);
+        expect(file.blocks[0].lines[0].noNewline).toBe('\\ No newline at end of file');
+      });
+    });
+
     it('should parse mixed eols diff', () => {
       const diff =
         'diff --git a/sample b/sample\n' +
