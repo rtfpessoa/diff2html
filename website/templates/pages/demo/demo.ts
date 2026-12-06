@@ -178,7 +178,7 @@ function getConfiguration(urlParams: URLParams): DemoConfig {
     const newObject = !Number.isNaN(Number(v))
       ? { [k]: Number(v) }
       : v === 'true' || v === 'false'
-        ? { [k]: Boolean(v) }
+        ? { [k]: v === 'true' }
         : { [k]: v };
     return { ...object, ...newObject };
   }, {});
