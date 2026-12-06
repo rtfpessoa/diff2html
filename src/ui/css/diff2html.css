@@ -597,6 +597,10 @@
   display: none;
 }
 
+.d2h-invisible {
+  color: var(--d2h-dim-color);
+}
+
 /**
  * Dark Mode Colors
  */
@@ -639,6 +643,10 @@
   background-color: var(--d2h-dark-bg-color);
   color: var(--d2h-dark-dim-color);
   border-color: var(--d2h-dark-line-border-color);
+}
+
+.d2h-dark-color-scheme .d2h-invisible {
+  color: var(--d2h-dark-dim-color);
 }
 
 .d2h-dark-color-scheme .d2h-files-diff .d2h-code-side-emptyplaceholder,
@@ -797,6 +805,10 @@
     background-color: var(--d2h-dark-bg-color);
     color: var(--d2h-dark-dim-color);
     border-color: var(--d2h-dark-line-border-color);
+  }
+
+  .d2h-auto-color-scheme .d2h-invisible {
+    color: var(--d2h-dark-dim-color);
   }
 
   .d2h-auto-color-scheme .d2h-files-diff .d2h-code-side-emptyplaceholder,
