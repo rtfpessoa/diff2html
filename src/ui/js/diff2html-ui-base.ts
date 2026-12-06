@@ -7,6 +7,7 @@ import {
   splitHighlightedLines,
 } from './highlight.js-helpers';
 import { collectHighlightHunks, isBlankCodeLine, shouldHighlightHunks } from './highlight-hunks';
+import { getFileContent, mountFileViewer } from './file-viewer';
 
 import { html, Diff2HtmlConfig, defaultDiff2HtmlConfig } from '../../diff2html';
 import { DiffFile } from '../../types';
@@ -28,6 +29,11 @@ export interface Diff2HtmlUIConfig extends Diff2HtmlConfig {
   stickyFileHeaders?: boolean;
 }
 
+export type Diff2HtmlFileViewerConfig = Omit<
+  Diff2HtmlUIConfig,
+  'drawFileList' | 'fileListToggle' | 'fileListStartVisible'
+>;
+
 export const defaultDiff2HtmlUIConfig = {
   ...defaultDiff2HtmlConfig,
   synchronisedScroll: true,
@@ -45,6 +51,21 @@ export const defaultDiff2HtmlUIConfig = {
 };
 
 export class Diff2HtmlUI {
+  static mountFileViewer(
+    target: HTMLElement,
+    diffInput: string | DiffFile[],
+    options: Diff2HtmlFileViewerConfig = {},
+    hljs?: HLJSApi,
+  ): void {
+    const config = {
+      fileContentToggle: defaultDiff2HtmlUIConfig.fileContentToggle,
+      ...options,
+      drawFileList: false,
+      fileListToggle: false,
+    };
+    mountFileViewer(target, diffInput, config, (body, file) => new Diff2HtmlUI(body, [file], config, hljs).draw());
+  }
+
   readonly config: typeof defaultDiff2HtmlUIConfig & Pick<Diff2HtmlUIConfig, 'highlightMultiline'>;
   readonly diffHtml: string;
   readonly targetElement: HTMLElement;
@@ -125,9 +146,7 @@ export class Diff2HtmlUI {
       fileContentToggleBtn.style.display = 'flex';
 
       const toggleFileContents: (selector: string) => void = selector => {
-        const fileContents: HTMLElement | null | undefined = fileContentToggleBtn
-          .closest('.d2h-file-wrapper')
-          ?.querySelector(selector);
+        const fileContents = getFileContent(fileContentToggleBtn, selector);
 
         if (fileContents !== null && fileContents !== undefined) {
           fileContentToggleBtn.classList.toggle('d2h-selected');

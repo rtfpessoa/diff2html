@@ -119,6 +119,7 @@
     "husky": "^9.1.7",
     "is-ci-cli": "2.2.0",
     "jest": "30.5.2",
+    "jest-environment-jsdom": "30.5.2",
     "lint-staged": "17.6.2",
     "markdown-it": "15.0.3",
     "mini-css-extract-plugin": "2.10.2",

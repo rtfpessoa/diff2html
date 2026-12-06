@@ -570,6 +570,48 @@
   border: var(--d2h-moved-label-color) 1px solid;
 }
 
+/*
+ * Selected-file viewer
+ */
+
+.d2h-file-viewer-picker {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -webkit-box-align: center;
+  -ms-flex-align: center;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-family: 'Source Sans Pro', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-size: 15px;
+}
+
+.d2h-file-viewer-select {
+  -webkit-box-flex: 1;
+  -ms-flex: 1 1 auto;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--d2h-border-color);
+  border-radius: 3px;
+  background-color: var(--d2h-bg-color);
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+}
+
+.d2h-file-viewer-status {
+  margin-bottom: 10px;
+  font-family: 'Source Sans Pro', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-size: 14px;
+}
+
+.d2h-file-viewer-status:empty {
+  display: none;
+}
+
 /**
  * Dark Mode Colors
  */
@@ -724,6 +766,12 @@
   border: var(--d2h-dark-moved-label-color) 1px solid;
 }
 
+.d2h-dark-color-scheme .d2h-file-viewer-select {
+  color-scheme: dark;
+  border: 1px solid var(--d2h-dark-border-color);
+  background-color: var(--d2h-dark-file-header-bg-color);
+}
+
 /**
  * Auto Mode Colors
  */
@@ -876,5 +924,11 @@
 
   .d2h-auto-color-scheme .d2h-moved-tag {
     border: var(--d2h-dark-moved-label-color) 1px solid;
+  }
+
+  .d2h-auto-color-scheme .d2h-file-viewer-select {
+    color-scheme: dark;
+    border: 1px solid var(--d2h-dark-border-color);
+    background-color: var(--d2h-dark-file-header-bg-color);
   }
 }
