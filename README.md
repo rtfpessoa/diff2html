@@ -213,17 +213,27 @@ For diffs with many files, use the opt-in file viewer instead of constructing an
 Diff2HtmlUI.mountFileViewer(targetElement, diffString, { outputFormat: 'side-by-side' });
 ```
 
-It accepts a raw diff string or a parsed `DiffFile[]`, shows the files in diff order, and renders the first file.
-Picking a file replaces the previous body; **Viewed** state is preserved while the viewer is mounted. The picker is
-always visible and replaces the usual collapsible file summary. Call the method again to replace the viewer with a new
-diff.
+It accepts a raw diff string or a parsed `DiffFile[]`, lists the files in diff order, and renders the first file.
+Clicking a file in the list replaces the previous body; **Viewed** state is preserved while the viewer is mounted. The
+list uses the file summary markup and templates, is always visible, and scrolls when it is taller than 40% of the
+viewport. Call the method again to replace the viewer with a new diff.
 
-This mode still reads the complete diff. It does not render pre-built HTML or reduce the cost of rendering one unusually
-large file. Use the all-files UI if you need browser search, scrolling, or printing across every file body at once. The
+This mode still reads the complete diff. It does not render pre-built HTML. Use the all-files UI if you need browser
+search, scrolling, or printing across every file body at once.
+
+Set `maxFileDiffLines` to limit how large a file the viewer renders automatically. For example, with
+`{ maxFileDiffLines: 5000 }`, selecting a file with more than 5,000 parsed diff lines shows a warning and a **Show
+anyway** button. Once shown, the file renders without asking again while the viewer is mounted, the same way **Viewed**
+is remembered. The viewer never truncates the selected file. The limit counts context, deletions, and additions across
+hunks, not headers, EOF markers, or the extra cells in side-by-side view. Omit it to render each selection immediately.
+The limit must be a nonnegative safe integer; an invalid value throws a `RangeError`.
+
+This setting does not make rendering a large file faster once confirmed. It is separate from `diffMaxChanges` and
+`diffMaxLineLength`: those options act during parsing, and the viewer cannot restore content they discarded. The
 original `html()` and `new Diff2HtmlUI(...).draw()` are unchanged.
 
-The picker follows `colorScheme`. To restyle it, target `.d2h-file-viewer-picker`, `.d2h-file-viewer-select`,
-`.d2h-file-viewer-status`, and `.d2h-file-viewer-body`.
+The viewer follows `colorScheme`. To restyle it, target `.d2h-file-viewer-files` (the list), `.d2h-file-viewer-active`
+(the selected row), `.d2h-file-viewer-status`, and `.d2h-file-viewer-body`.
 
 The full and slim UI bundles use their bundled highlighter. With the base UI, supply a Highlight.js implementation as
 the fourth argument or set `highlight: false`.

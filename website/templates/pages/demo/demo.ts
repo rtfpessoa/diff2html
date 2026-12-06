@@ -28,7 +28,10 @@ type URLParams = {
   [key: string]: string | boolean | number | Map<string, string> | undefined;
 };
 
+type DemoConfig = Diff2HtmlUIConfig & { fileViewer?: boolean };
+
 const searchParam = 'diff';
+const maxViewerFileDiffLines = 5000;
 const multilineExampleInput = 'example:multiline-highlighting';
 const multilineExampleDiff = exampleDiff.lines.join('\n');
 
@@ -39,6 +42,19 @@ function getLastRawParameter(name: string): string | undefined {
     .split('&')
     .filter(param => param.split('=', 1)[0] === name)
     .pop();
+}
+
+function getSavedDiff(): string | undefined {
+  const rawField = getLastRawParameter(searchParam);
+  if (!rawField?.startsWith(`${searchParam}=`)) return undefined;
+  const value = rawField.slice(searchParam.length + 1);
+  if (!/^(?:(?:https?|ftp)%3a)?%2f%2f/i.test(value)) return value;
+  try {
+    // Decode only the encoded outer field; literal legacy links keep their inner escaping.
+    return decodeURIComponent(value);
+  } catch (_ignore) {
+    return value;
+  }
 }
 
 function getParamsFromSearch(search: string): URLParams {
@@ -129,9 +145,9 @@ function prepareRequest(url: string): Request {
   };
 }
 
-function getConfiguration(urlParams: URLParams): Diff2HtmlUIConfig {
-  // Read highlightMultiline only from the full raw field, not the legacy parser.
-  const { diff, diffTooBigMessage, highlightMultiline, ...urlParamsRest } = urlParams;
+function getConfiguration(urlParams: URLParams): DemoConfig {
+  // Read the strict toggles only from full raw fields; the guard limit is set by the demo.
+  const { diff, diffTooBigMessage, highlightMultiline, fileViewer, maxFileDiffLines, ...urlParamsRest } = urlParams;
 
   const defaultColorScheme: ColorSchemeType =
     window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -147,10 +163,18 @@ function getConfiguration(urlParams: URLParams): Diff2HtmlUIConfig {
   const wrapLines = getLastRawParameter('wrapLines') === 'wrapLines=true';
   const multilineParameter = getLastRawParameter('highlightMultiline');
   if (multilineParameter !== undefined) config.highlightMultiline = multilineParameter !== 'highlightMultiline=false';
+  const viewerParameter = getLastRawParameter('fileViewer');
+  if (viewerParameter === 'fileViewer=true' || viewerParameter === 'fileViewer=false') {
+    config.fileViewer = viewerParameter === 'fileViewer=true';
+  }
 
   return Object.entries(config).reduce((object, [k, v]) => {
     if (k === 'wrapLines') return { ...object, wrapLines };
-    if (k === 'highlightMultiline') return { ...object, [k]: v === true };
+    if (k === 'highlightMultiline' || k === 'fileViewer') return { ...object, [k]: v === true };
+    if (k === 'drawFileList') {
+      if (v === 'false' || v === '0' || v === false || v === 0) return { ...object, drawFileList: false };
+      if (v === 'true' || v === '1' || v === true || v === 1) return { ...object, drawFileList: true };
+    }
     const newObject = !Number.isNaN(Number(v))
       ? { [k]: Number(v) }
       : v === 'true' || v === 'false'
@@ -170,8 +194,16 @@ async function getDiff(request: Request): Promise<string> {
   return result.text();
 }
 
-function draw(diffString: string, config: Diff2HtmlUIConfig, elements: Elements): void {
-  const diff2htmlUi = new Diff2HtmlUI(elements.structure.diffTarget, diffString, config);
+function draw(diffString: string, config: DemoConfig, elements: Elements): void {
+  const { fileViewer, ...uiConfig } = config;
+  const target = elements.structure.diffTarget;
+  if (fileViewer === true) {
+    setBodyColorScheme(uiConfig.colorScheme ?? defaultDiff2HtmlUIConfig.colorScheme);
+    Diff2HtmlUI.mountFileViewer(target, diffString, { ...uiConfig, maxFileDiffLines: maxViewerFileDiffLines });
+    return;
+  }
+
+  const diff2htmlUi = new Diff2HtmlUI(target, diffString, uiConfig);
 
   setBodyColorScheme(diff2htmlUi.config.colorScheme);
 
@@ -182,7 +214,9 @@ function setBodyColorScheme(colorScheme: ColorSchemeType): void {
   document.body.className = colorSchemeToCss(colorScheme);
 }
 
-function updateBrowserUrl(config: Diff2HtmlUIConfig, newDiffUrl: string): void {
+function updateBrowserUrl(config: DemoConfig, newDiffUrl: string): void {
+  // Keep simple links and the example token literal, but keep nested query fields inside diff.
+  const diffValue = /[?&#=+%\s]/.test(newDiffUrl) ? encodeURIComponent(newDiffUrl) : newDiffUrl;
   const paramString = Object.entries(config)
     .map(([k, v]) => k + '=' + v)
     .join('&');
@@ -196,7 +230,7 @@ function updateBrowserUrl(config: Diff2HtmlUIConfig, newDiffUrl: string): void {
     '&' +
     searchParam +
     '=' +
-    newDiffUrl;
+    diffValue;
   window.history.pushState({ path: newPageUrl }, '', newPageUrl);
 }
 
@@ -217,6 +251,7 @@ type Elements = {
     matchingMaxComparisons: HTMLInputElement;
   };
   checkboxes: {
+    fileViewer: HTMLInputElement;
     drawFileList: HTMLInputElement;
     wrapLines: HTMLInputElement;
     highlightMultiline: HTMLInputElement;
@@ -269,6 +304,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       matchingMaxComparisons: getHTMLInputElementById('diff-url-options-matching-max-comparisons'),
     },
     checkboxes: {
+      fileViewer: getHTMLInputElementById('diff-url-options-file-viewer'),
       drawFileList: getHTMLInputElementById('diff-url-options-show-files'),
       wrapLines: getHTMLInputElementById('diff-url-options-wrap-lines'),
       highlightMultiline: getHTMLInputElementById('diff-url-options-highlight-multiline'),
@@ -276,11 +312,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
 
   let latestRequestId = 0;
-  const drawAndUpdateUrl = async (
-    diffUrl: string,
-    config: Diff2HtmlUIConfig,
-    updateUrlOnStart = false,
-  ): Promise<void> => {
+  const drawAndUpdateUrl = async (diffUrl: string, config: DemoConfig, updateUrlOnStart = false): Promise<void> => {
     const requestId = ++latestRequestId;
     // Options update the URL immediately; Load leaves it alone until the fetch succeeds.
     if (updateUrlOnStart) updateBrowserUrl(config, diffUrl);
@@ -298,20 +330,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     draw(diffString, config, elements);
   };
 
-  const urlParams = getParamsFromSearch(window.location.search);
-  const rawDiff = getLastRawParameter(searchParam);
-  // The legacy parser can truncate an invalid suffix to the example token.
-  const savedDiff =
-    rawDiff === `${searchParam}=${multilineExampleInput}` || urlParams.diff === multilineExampleInput
-      ? rawDiff?.slice(searchParam.length + 1)
-      : urlParams.diff;
-  elements.url.input.value = savedDiff || multilineExampleInput;
-  let config = getConfiguration(urlParams);
+  elements.url.input.value = getSavedDiff() || multilineExampleInput;
+  let config = getConfiguration(getParamsFromSearch(window.location.search));
 
   // Update HTML inputs from any changes in URL
   if (config.outputFormat) elements.options.outputFormat.value = config.outputFormat;
   if (config.colorScheme) elements.options.colorScheme.value = config.colorScheme;
-  if (config.drawFileList) elements.checkboxes.drawFileList.checked = config.drawFileList;
+  elements.checkboxes.fileViewer.checked = config.fileViewer === true;
+  elements.checkboxes.drawFileList.disabled = config.fileViewer === true;
+  elements.checkboxes.drawFileList.checked = Boolean(config.drawFileList);
   elements.checkboxes.wrapLines.checked = config.wrapLines === true;
   elements.checkboxes.highlightMultiline.checked = config.highlightMultiline !== false;
   if (config.matching) elements.options.matching.value = config.matching;
@@ -329,6 +356,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   Object.entries(elements.checkboxes).forEach(([option, checkbox]) =>
     checkbox.addEventListener('change', () => {
       config = { ...config, [option]: checkbox.checked };
+      if (option === 'fileViewer') elements.checkboxes.drawFileList.disabled = checkbox.checked;
       drawAndUpdateUrl(elements.url.input.value, config, true);
     }),
   );
