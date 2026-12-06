@@ -1,5 +1,7 @@
 import { Diff2HtmlConfig, parse } from '../../diff2html';
-import { colorSchemeToCss, filenameDiff } from '../../render-utils';
+import { FileListRenderer } from '../../file-list-renderer';
+import HoganJsUtils from '../../hoganjs-utils';
+import { colorSchemeToCss } from '../../render-utils';
 import { ColorSchemeType, DiffFile } from '../../types';
 
 export function oversizedFileDiffLineCount(file: DiffFile, limit?: number): number | undefined {
@@ -8,30 +10,21 @@ export function oversizedFileDiffLineCount(file: DiffFile, limit?: number): numb
   return count > limit ? count : undefined;
 }
 
-export function fileLabels(files: DiffFile[]): string[] {
-  const labels = files.map(filenameDiff);
-  const totals = new Map<string, number>();
-  for (const label of labels) totals.set(label, (totals.get(label) ?? 0) + 1);
-
-  const seen = new Map<string, number>();
-  const decorated = labels.map(label => {
-    const total = totals.get(label)!;
-    if (total === 1) return label;
-    const occurrence = (seen.get(label) ?? 0) + 1;
-    seen.set(label, occurrence);
-    return `${label} (${occurrence} of ${total})`;
-  });
-  // A real filename can already end with the generated occurrence suffix.
-  return new Set(decorated).size === decorated.length
-    ? decorated
-    : labels.map((label, index) => `${index + 1}. ${label}`);
-}
-
 export function getFileContent(control: HTMLElement, selector: string): Element | null | undefined {
   return control.closest('.d2h-file-wrapper')?.querySelector(selector);
 }
 
 const viewedSelector = '.d2h-file-collapse .d2h-file-collapse-input[type="checkbox"]';
+
+function renderFileList(document: Document, files: DiffFile[], config: Diff2HtmlConfig): HTMLElement {
+  const template = document.createElement('template');
+  const renderer = new FileListRenderer(new HoganJsUtils(config), { colorScheme: config.colorScheme });
+  template.innerHTML = renderer.render(files);
+  const list = template.content.firstElementChild;
+  if (!(list instanceof HTMLElement)) throw new Error('The file list template must render one element.');
+  list.classList.add('d2h-file-viewer-files');
+  return list;
+}
 
 function restoreViewed(body: HTMLElement, viewed: boolean): void {
   const checkbox = body.querySelector<HTMLInputElement>(viewedSelector);
@@ -66,24 +59,16 @@ export function mountFileViewer(
     return;
   }
 
-  const label = document.createElement('label');
-  label.className = 'd2h-file-viewer-picker';
-  const picker = document.createElement('select');
-  picker.className = 'd2h-file-viewer-select';
-  label.append('Changed file ', picker);
-  for (const [index, name] of fileLabels(files).entries()) {
-    const option = document.createElement('option');
-    option.value = String(index);
-    option.textContent = name;
-    picker.append(option);
-  }
+  const list = renderFileList(document, files, config);
+  const lines = Array.from(list.querySelectorAll('.d2h-file-list-line'));
+  const links = lines.map(line => line.querySelector<HTMLAnchorElement>('.d2h-file-name'));
 
   const message = document.createElement('div');
   message.className = 'd2h-file-viewer-status';
   message.setAttribute('role', 'status');
   const display = document.createElement('div');
   display.className = 'd2h-file-viewer-body';
-  viewer.append(label, message, display);
+  viewer.append(list, message, display);
 
   interface Prompt {
     warning: string;
@@ -92,6 +77,7 @@ export function mountFileViewer(
   // Files the user chose to show anyway; like Viewed, remembered while the viewer is mounted.
   const confirmed = new Set<number>();
   let active = 0;
+  let requested = 0;
   let pending: Prompt | undefined;
   let selectionRequest = 0;
 
@@ -118,7 +104,7 @@ export function mountFileViewer(
     const isCurrent = () =>
       viewer.parentNode === target &&
       active === index &&
-      picker.selectedIndex === index &&
+      requested === index &&
       pending === prompt &&
       button.parentNode === display;
     let busy = false;
@@ -131,13 +117,8 @@ export function mountFileViewer(
         if (!isCurrent()) return;
         confirmed.add(index);
         commit(index, { body });
-        if (
-          viewer.parentNode === target &&
-          active === index &&
-          picker.selectedIndex === index &&
-          display.firstChild === body
-        ) {
-          picker.focus();
+        if (viewer.parentNode === target && active === index && requested === index && display.firstChild === body) {
+          links[index]?.focus();
         }
       } catch (_error) {
         if (isCurrent()) showStatus('Could not display this file.');
@@ -148,37 +129,42 @@ export function mountFileViewer(
     return { body: button, prompt };
   }
 
+  function markActive(): void {
+    lines.forEach((line, index) => line.classList.toggle('d2h-file-viewer-active', index === active));
+    links.forEach((link, index) => {
+      if (index === active) link?.setAttribute('aria-current', 'true');
+      else link?.removeAttribute('aria-current');
+    });
+  }
+
   function commit(index: number, view: ReturnType<typeof prepare>): void {
     if (limit === undefined) {
       // Keep the unguarded viewer's insertion order, including for custom templates.
       display.replaceChildren(view.body);
       active = index;
+      requested = index;
+      markActive();
       message.textContent = '';
       return;
     }
     // Connecting a custom element can synchronously request another selection.
     pending = view.prompt;
     active = index;
+    requested = index;
+    markActive();
     showStatus();
     display.replaceChildren(view.body);
   }
 
   // Initialize the first view before taking ownership of the caller's target.
   commit(active, prepare(active));
-  picker.value = String(active);
-  picker.addEventListener('change', () => {
-    const next = picker.selectedIndex;
-    if (next < 0) {
-      picker.value = String(active);
-      return;
-    }
+  function select(next: number): void {
     if (next === active) return;
-
     if (limit !== undefined && viewer.parentNode !== target) return;
+    requested = next;
     const request = ++selectionRequest;
     const stillRequested = () =>
-      limit === undefined ||
-      (viewer.parentNode === target && selectionRequest === request && picker.selectedIndex === next);
+      limit === undefined || (viewer.parentNode === target && selectionRequest === request && requested === next);
     if (config.fileContentToggle && pending === undefined) {
       const checkbox = display.querySelector<HTMLInputElement>(viewedSelector);
       if (checkbox !== null) viewed.set(active, checkbox.checked);
@@ -189,9 +175,18 @@ export function mountFileViewer(
       if (stillRequested()) commit(next, view);
     } catch (_error) {
       if (!stillRequested()) return;
-      picker.value = String(active);
+      requested = active;
       showStatus('Could not display the selected file.');
     }
+  }
+
+  list.addEventListener('click', event => {
+    const line = event.target instanceof Element ? event.target.closest('.d2h-file-list-line') : null;
+    const index = line === null ? -1 : lines.indexOf(line);
+    if (index === -1) return;
+    // The summary links point at file ids that this viewer does not render.
+    event.preventDefault();
+    select(index);
   });
   target.replaceChildren(viewer);
 }

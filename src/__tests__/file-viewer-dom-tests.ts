@@ -18,41 +18,58 @@ function mount(input: string | DiffFile[], options = {}): HTMLElement {
   return target;
 }
 
+const fileLinks = (target: HTMLElement) =>
+  Array.from(target.querySelectorAll<HTMLAnchorElement>('.d2h-file-viewer-files .d2h-file-name'));
+
 function select(target: HTMLElement, index: number): void {
-  const picker = target.querySelector<HTMLSelectElement>('.d2h-file-viewer-select')!;
-  picker.value = String(index);
-  picker.dispatchEvent(new Event('change'));
+  fileLinks(target)[index].click();
 }
 
+const activeIndex = (target: HTMLElement) =>
+  fileLinks(target).findIndex(link => link.getAttribute('aria-current') === 'true');
 const renderedNames = (target: HTMLElement) =>
-  Array.from(target.querySelectorAll('.d2h-file-name')).map(name => name.textContent);
+  Array.from(target.querySelectorAll('.d2h-file-viewer-body .d2h-file-name')).map(name => name.textContent);
 const status = (target: HTMLElement) => target.querySelector('.d2h-file-viewer-status')!.textContent;
 const viewedInput = (target: HTMLElement) => target.querySelector<HTMLInputElement>('.d2h-file-collapse-input')!;
 const isCollapsed = (target: HTMLElement) => target.querySelector('.d2h-file-diff')!.classList.contains('d2h-d-none');
 
 describe('file viewer', () => {
-  it('replaces the target with a picker and renders only the first file', () => {
+  it('replaces the target with a file list and renders only the first file', () => {
     const target = mount(diff);
 
     expect(target.textContent).not.toContain('previous content');
-    expect(Array.from(target.querySelectorAll('option')).map(option => option.textContent)).toEqual([
-      'first.js',
-      'second.js',
-      'third.js',
-    ]);
-    expect(target.querySelector<HTMLSelectElement>('.d2h-file-viewer-select')!.value).toBe('0');
+    expect(fileLinks(target).map(link => link.textContent)).toEqual(['first.js', 'second.js', 'third.js']);
+    expect(target.querySelector('.d2h-file-list-title')!.textContent).toBe('Files changed (3)');
+    expect(activeIndex(target)).toBe(0);
     expect(renderedNames(target)).toEqual(['first.js']);
-    expect(target.querySelector('.d2h-file-list')).toBeNull();
   });
 
-  it('renders only the selected file when the selection changes', () => {
+  it('shows the added and deleted line counts of each file', () => {
+    const target = mount(change('first.js') + change('second.js'));
+
+    const stats = Array.from(target.querySelectorAll('.d2h-file-viewer-files .d2h-file-stats'));
+    expect(stats.map(stat => stat.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['+1 -1', '+1 -1']);
+  });
+
+  it('renders the clicked file with one click', () => {
     const target = mount(diff);
 
     select(target, 2);
 
     expect(renderedNames(target)).toEqual(['third.js']);
-    expect(target.querySelectorAll('.d2h-file-wrapper')).toHaveLength(1);
+    expect(target.querySelectorAll('.d2h-file-viewer-body .d2h-file-wrapper')).toHaveLength(1);
+    expect(activeIndex(target)).toBe(2);
     expect(status(target)).toBe('');
+  });
+
+  it('does not navigate when a file is clicked', () => {
+    const target = mount(diff);
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+
+    fileLinks(target)[1].dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(window.location.hash).toBe('');
   });
 
   it('restores the Viewed state of a file when it is selected again', () => {
@@ -78,7 +95,7 @@ describe('file viewer', () => {
     select(target, 1);
 
     expect(renderedNames(target)).toEqual(['first.js']);
-    expect(target.querySelector<HTMLSelectElement>('.d2h-file-viewer-select')!.value).toBe('0');
+    expect(activeIndex(target)).toBe(0);
     expect(status(target)).toBe('Could not display the selected file.');
 
     select(target, 2);
@@ -100,7 +117,7 @@ describe('file viewer', () => {
     const target = mount('');
 
     expect(target.querySelector('.d2h-file-viewer')!.textContent).toBe('No changed files');
-    expect(target.querySelector('select')).toBeNull();
+    expect(target.querySelector('.d2h-file-list')).toBeNull();
   });
 
   it('applies the configured color scheme to the viewer controls', () => {
@@ -137,6 +154,7 @@ describe('file viewer size guard', () => {
 
     expect(renderedNames(target)).toEqual([]);
     expect(showAnyway(target)).toBeDefined();
+    expect(activeIndex(target)).toBe(1);
     expect(status(target)).toBe('This file has 4 diff lines (limit: 3). Rendering may be slow.');
 
     showAnyway(target)!.click();
