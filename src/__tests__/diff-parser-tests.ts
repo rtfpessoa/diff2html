@@ -1395,6 +1395,36 @@ describe('DiffParser', () => {
       ]);
     });
 
+    it('should strip tab-separated labels from other unified diff tools', () => {
+      const headers = [
+        // OpenBSD diff and ctime-style dates
+        ['--- foo.js\tMon Apr  6 13:33:10 2025', '+++ foo.js\tTue Apr  7 09:10:40 2025'],
+        // Mercurial
+        ['--- a/foo.js\tThu Jan 01 00:00:00 1970 +0000', '+++ b/foo.js\tMon Apr 06 13:33:10 2025 +0200'],
+        // Subversion
+        ['--- foo.js\t(revision 123)', '+++ foo.js\t(working copy)'],
+      ];
+      const diff = headers
+        .map(([oldHeader, newHeader]) => `${oldHeader}\n${newHeader}\n@@ -1 +1 @@\n-a\n+b\n`)
+        .join('');
+      expect(parse(diff).map(file => [file.oldName, file.newName, file.language])).toEqual([
+        ['foo.js', 'foo.js', 'js'],
+        ['foo.js', 'foo.js', 'js'],
+        ['foo.js', 'foo.js', 'js'],
+      ]);
+    });
+
+    it('should strip the timestamp after a GNU diff quoted filename containing a tab', () => {
+      const diff =
+        '--- "x\\ty.js"\t2026-12-06 10:47:45.862147518 +0000\n' +
+        '+++ "z w.js"\t2026-12-06 10:47:45.862147518 +0000\n' +
+        '@@ -1 +1 @@\n' +
+        '-a\n' +
+        '+b\n';
+      const [file] = parse(diff);
+      expect([file.oldName, file.newName, file.language]).toEqual(['x\ty.js', 'z w.js', 'js']);
+    });
+
     it('should parse unified non git diff', () => {
       const diff =
         '--- a/sample.js\n' + '+++ b/sample.js\n' + '@@ -1 +1,2 @@\n' + '-test\n' + '+test1r\n' + '+test2r\n';
