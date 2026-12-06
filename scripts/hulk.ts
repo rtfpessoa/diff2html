@@ -19,7 +19,7 @@
 import * as path from 'path';
 import * as fs from 'fs';
 
-import * as hogan from '@profoundlogic/hogan';
+import hogan from '@profoundlogic/hogan';
 import nopt from 'nopt';
 import * as mkderp from 'mkdirp';
 
@@ -142,12 +142,12 @@ function prepareOutput(content: string): string {
     case 'node':
       return `(function() {
 if (!!!global.${variableName}) global.${variableName} = {};
-var Hogan = require("@profoundlogic/hogan);
+var Hogan = require("@profoundlogic/hogan");
 ${content}
-${!options.outputdir ? `module.exports = global.${variableName};\n` : ''})();`;
+${!options.outputdir ? `module.exports = global.${variableName};\n` : ''}})();`;
 
     case 'ts':
-      return `import * as Hogan from "@profoundlogic/hogan";
+      return `import Hogan from "@profoundlogic/hogan";
 type CompiledTemplates = { [name: string]: Hogan.Template };
 export const ${variableName}: CompiledTemplates = {};
 ${content}`;
