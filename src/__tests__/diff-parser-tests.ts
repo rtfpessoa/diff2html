@@ -2554,9 +2554,18 @@ describe('DiffParser', () => {
           },
           {
             "addedLines": 0,
-            "blocks": [],
+            "blocks": [
+              {
+                "header": "Binary file",
+                "lines": [],
+                "newStartLine": 0,
+                "oldStartLine": 0,
+                "oldStartLine2": null,
+              },
+            ],
             "deletedLines": 0,
             "isBinary": true,
+            "isCombined": false,
             "newName": "image.gif",
             "oldName": "image.gif",
           },
@@ -2614,6 +2623,21 @@ describe('DiffParser', () => {
       expect(result.map(file => [file.oldName, file.newName, file.isBinary])).toEqual([
         ['rock and roll.bin', 'rock and roll.bin', true],
       ]);
+    });
+
+    it('should split unprefixed unix diff binary file names where both sides share their path', () => {
+      const diff =
+        'Binary files old/rock and roll/x.bin and new/rock and roll/x.bin differ\n' +
+        'Binary files rock and roll.png and logo.png differ\n';
+      expect(parse(diff).map(file => [file.oldName, file.newName, file.isBinary])).toEqual([
+        ['old/rock and roll/x.bin', 'new/rock and roll/x.bin', true],
+        ['rock and roll.png', 'logo.png', true],
+      ]);
+    });
+
+    it('should mark unix diff binary files with a binary block', () => {
+      const [file] = parse('Binary files logo.png and logo-new.png differ\n');
+      expect(file.blocks.map(block => [block.header, block.lines.length])).toEqual([['Binary file', 0]]);
     });
 
     it('should keep "\\ No newline at end of file" text inside content lines', () => {

@@ -28,6 +28,32 @@ const unixDiffBinaryStart = new RegExp(
 );
 const binaryFiles = new RegExp(`^Binary files (${binaryFilenamePattern}) and (${binaryFilenamePattern}) differ$`);
 
+// `diff -r` writes `Binary files DIR1/path and DIR2/path differ` unquoted, so a path can contain " and ".
+// Both sides end with the same relative path, so split where the two names share the longest suffix.
+function splitUnixBinaryFilenames(line: string): [string, string] | null {
+  const match = /^Binary files (.+) differ$/.exec(line);
+  if (!match) return null;
+  const names = match[1];
+  let best: [string, string] | null = null;
+  let bestSuffix = -1;
+  for (let at = names.indexOf(' and '); at !== -1; at = names.indexOf(' and ', at + 1)) {
+    const oldName = names.slice(0, at);
+    const newName = names.slice(at + ' and '.length);
+    let suffix = 0;
+    while (
+      suffix < Math.min(oldName.length, newName.length) &&
+      oldName[oldName.length - 1 - suffix] === newName[newName.length - 1 - suffix]
+    ) {
+      suffix++;
+    }
+    if (suffix >= bestSuffix) {
+      best = [oldName, newName];
+      bestSuffix = suffix;
+    }
+  }
+  return best;
+}
+
 const gitEscapes: Record<string, string> = {
   a: '\x07',
   b: '\b',
@@ -373,10 +399,12 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
 
     if (line.startsWith('Binary files') && !currentFile?.isGitDiff) {
       startFile();
-      // names with a git-style prefix split reliably; plain diff -r names have none
-      if ((values = unixDiffBinaryStart.exec(line) ?? binaryFiles.exec(line))) {
+      if ((values = unixDiffBinaryStart.exec(line))) {
         possibleOldName = getFilename(values[1], config.srcPrefix);
         possibleNewName = getFilename(values[2], config.dstPrefix);
+      } else if ((values = splitUnixBinaryFilenames(line))) {
+        possibleOldName = getFilename(values[0], config.srcPrefix);
+        possibleNewName = getFilename(values[1], config.dstPrefix);
       }
 
       if (currentFile === null) {
@@ -384,6 +412,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
       }
 
       currentFile.isBinary = true;
+      startBlock('Binary file');
       return;
     }
 
