@@ -26,7 +26,8 @@ import * as mkderp from 'mkdirp';
 const options = nopt(
   {
     namespace: String,
-    outputdir: path,
+    // nopt matches path options by identity, which a namespace import of 'path' does not preserve.
+    outputdir: nopt.typeDefs.path.type,
     variable: String,
     wrapper: String,
     version: true,
@@ -114,13 +115,13 @@ function wrap(file: string, name: string, openedFile: string): string {
   const hoganTemplateString = `new Hogan.Template(${hogan.compile(openedFile, { asString: true })})`;
 
   const objectName = options.variable || 'templates';
-  const objectAccessor = `${objectName}["${name}"]`;
+  const objectAccessor = `${objectName}[${JSON.stringify(name)}]`;
   const objectStmt = `${objectAccessor} = ${hoganTemplateString};`;
 
   switch (options.wrapper) {
     case 'amd':
       return `define(${
-        !options.outputdir ? `"${path.join(path.dirname(file), name)}", ` : ''
+        !options.outputdir ? `${JSON.stringify(path.join(path.dirname(file), name))}, ` : ''
       }["@profoundlogic/hogan"], function(Hogan) { return ${hoganTemplateString}; });`;
 
     case 'node':

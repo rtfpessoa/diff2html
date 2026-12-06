@@ -57,7 +57,7 @@
     "test:debug": "node --inspect-brk ./node_modules/jest/bin/jest.js --runInBand --watch",
     "coverage:open": "npm run test:coverage && open ./coverage/index.html",
     "coverage:push": "curl -Ls https://coverage.codacy.com/get.sh | bash",
-    "validate": "npm run build:templates && npm run format:check && npm run lint:check && node --test scripts/update-readme-toc-checks.mjs && npm run build && npm run test:coverage",
+    "validate": "npm run build:templates && npm run format:check && npm run lint:check && node --test scripts/update-readme-toc-checks.mjs scripts/hulk-checks.mjs && npm run build && npm run test:coverage",
     "fix": "npm run format:fix && npm run lint:fix",
     "start": "npm run start:website",
     "start:website": "webpack serve --mode development --config webpack.website.mts",
