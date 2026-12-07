@@ -104,6 +104,16 @@ describe('showInvisibles', () => {
     },
   );
 
+  it.each([OutputFormatType.LINE_BY_LINE, OutputFormatType.SIDE_BY_SIDE])(
+    'should not leave an empty highlight when only the line ending changes in %s',
+    outputFormat => {
+      const lineEndingDiff = '--- a/notes.txt\n+++ b/notes.txt\n@@ -1 +1 @@\n-text\r\n+text\n';
+      const output = html(lineEndingDiff, { drawFileList: false, outputFormat });
+
+      expect(codeContents(output)).toEqual(['text', 'text']);
+    },
+  );
+
   it('should keep markers when the UI highlights the code', () => {
     const target = document.createElement('div');
     new Diff2HtmlUI(target, diff, { drawFileList: false, showInvisibles: true }, hljs).draw();
