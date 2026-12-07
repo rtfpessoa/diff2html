@@ -137,10 +137,11 @@ export function markInvisibles(content: string): string {
 
 /**
  * Prepares escaped line content for the page. Without `showInvisibles`, carriage returns kept from the diff are dropped,
- * because browsers turn a raw carriage return into a line break when they parse the HTML.
+ * because browsers turn a raw carriage return into a line break when they parse the HTML, and so are the word
+ * highlights left empty once they are gone.
  */
 export function renderLineContent(content: string, showInvisibles?: boolean): string {
-  return showInvisibles ? markInvisibles(content) : content.replace(/\r/g, '');
+  return showInvisibles ? markInvisibles(content) : content.replace(/\r/g, '').replace(/<(ins|del)[^>]*><\/\1>/g, '');
 }
 
 export function prepareNoNewlineMarker(marker: string): DiffLineParts & { type: CSSLineClass } {
