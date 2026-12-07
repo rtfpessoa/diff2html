@@ -64,11 +64,11 @@ function isDevNullName(name: string): boolean {
 }
 
 function removeInsElements(line: string): string {
-  return line.replace(/(<ins[^>]*>((.|\n)*?)<\/ins>)/g, '');
+  return line.replace(/(<ins[^>]*>([\s\S]*?)<\/ins>)/g, '');
 }
 
 function removeDelElements(line: string): string {
-  return line.replace(/(<del[^>]*>((.|\n)*?)<\/del>)/g, '');
+  return line.replace(/(<del[^>]*>([\s\S]*?)<\/del>)/g, '');
 }
 
 /**
