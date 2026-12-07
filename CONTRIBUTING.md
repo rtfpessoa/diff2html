@@ -9,6 +9,22 @@ supports Node.js 12 and up.
 With a matching Node.js and npm, run `npm ci` and `npm run validate`. Use the project npm script policy as committed so
 local builds and release validation use the same dependency lifecycle rules.
 
+### Performance
+
+`npm run bench` compares the speed of your working tree with `origin/master` on large generated diffs (unix, windows and
+mixed line endings, and a long run of carriage returns). It builds both, runs `parse` and `html` in alternating rounds,
+and fails when your working tree is more than 15% slower on any of them. The baseline build is cached per commit in
+`node_modules/.cache/diff2html-bench`, and a run takes about 40 seconds.
+
+The `pre-push` git hook runs it, so a slowdown shows up before it reaches a pull request. It measures the working tree,
+so push from a clean one. If the result looks like noise, run it again. Options:
+
+- `--base <ref>` compares with another git ref, such as `HEAD~1`.
+- `--threshold <fraction>` changes the allowed slowdown, such as `0.1` for 10%.
+- `--rounds <n>` runs more rounds for steadier numbers.
+
+Pass options through npm with `npm run bench -- --base HEAD~1`.
+
 ### Main rules
 
 - Before you open a ticket or send a pull request, [search](https://github.com/rtfpessoa/diff2html/issues) for previous
