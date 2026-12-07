@@ -141,7 +141,9 @@ export function markInvisibles(content: string): string {
  * highlights left empty once they are gone.
  */
 export function renderLineContent(content: string, showInvisibles?: boolean): string {
-  return showInvisibles ? markInvisibles(content) : content.replace(/\r/g, '').replace(/<(ins|del)[^>]*><\/\1>/g, '');
+  if (showInvisibles) return markInvisibles(content);
+  if (!content.includes('\r')) return content;
+  return content.replace(/\r/g, '').replace(/<(ins|del)[^>]*><\/\1>/g, '');
 }
 
 export function prepareNoNewlineMarker(marker: string): DiffLineParts & { type: CSSLineClass } {
