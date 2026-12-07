@@ -172,6 +172,30 @@ describe('DiffParser', () => {
         expect(line.noNewline).toBe('\\ No newline at end of file');
       });
 
+      it.each([
+        ['unix', '--- a/s\n+++ b/s\n@@ -1,2 +1,2 @@\n-a\r-b\n+c\r\n+d\n'],
+        ['windows', '--- a/s\r\n+++ b/s\r\n@@ -1,2 +1,2 @@\r\n-a\r-b\r\n+c\r\r\n+d\n'],
+      ])(
+        'should end a line at a lone carriage return and keep the ones before a line feed in a %s diff',
+        (_name, diff) => {
+          expect(contents(diff)).toEqual(['-a', '-b', '+c\r', '+d']);
+        },
+      );
+
+      it.each([
+        ['unix', '\n'],
+        ['windows', '\r\n'],
+      ])('should split a long run of carriage returns in linear time in a %s diff', (_name, eol) => {
+        const run = '\r'.repeat(200000);
+        const diff = ['--- a/sample', '+++ b/sample', '@@ -1 +1 @@', '-a', `+a${run}b`, ''].join(eol);
+
+        const start = Date.now();
+        const [file] = parse(diff);
+
+        expect(Date.now() - start).toBeLessThan(1000);
+        expect(file.blocks[0].lines.map(line => line.content)).toEqual(['-a', '+a']);
+      });
+
       it('should accept unix line endings mixed into a windows diff', () => {
         const diff = '--- a/sample\r\n+++ b/sample\n@@ -1 +1 @@\r\n-a\n+b\r\n';
 

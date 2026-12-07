@@ -27,18 +27,81 @@ const unixDiffBinaryStart = new RegExp(
   `^Binary files (${prefixedFilenamePattern}) and (${prefixedFilenamePattern}) differ$`,
 );
 const binaryFiles = new RegExp(`^Binary files (${binaryFilenamePattern}) and (${binaryFilenamePattern}) differ$`);
-const trailingCarriageReturns = /\r+$/;
+const carriageReturn = 13;
+
+interface DiffLines {
+  /** The lines as they are in the diff, with the carriage returns kept as line content. */
+  rawLines: string[];
+  /** The same lines without their trailing carriage returns, to match headers and markers. */
+  diffLines: string[];
+}
 
 /**
  * Splits a diff into lines, using its first line break to tell a line ending apart from line content: carriage
  * returns right before a line ending (a windows line ending inside a unix diff, or extra ones inside a windows diff)
  * are kept, while a lone carriage return still ends a line, so diffs that mix line endings keep parsing as before.
+ * Every character is read a bounded number of times, so the split stays linear whatever the carriage returns.
  */
-function splitDiffLines(diffInput: string): string[] {
+function splitDiffLines(diffInput: string): DiffLines {
   const firstLineBreak = /\r\n|\r|\n/.exec(diffInput)?.[0];
-  if (firstLineBreak === '\r\n') return diffInput.split(/\r\n|\n|\r(?!\r*\n)/);
-  if (firstLineBreak === '\r') return diffInput.split(/\r\n?|\n/);
-  return diffInput.split(/\n|\r(?!\r*\n)/);
+  if (firstLineBreak === '\r') {
+    const lines = diffInput.split(/\r\n?|\n/);
+    return { rawLines: lines, diffLines: lines };
+  }
+
+  // Each piece is the text between two line feeds: the carriage returns at its end are line content.
+  const pieces = diffInput.split('\n');
+  if (!diffInput.includes('\r')) return { rawLines: pieces, diffLines: pieces };
+
+  const droppedCarriageReturns = firstLineBreak === '\r\n' ? 1 : 0;
+  const lastPiece = pieces.length - 1;
+  const contentEnds = pieces.map((piece, index) => (index < lastPiece ? contentEnd(piece) : piece.length));
+  const rawEnd = (piece: string, index: number): number =>
+    Math.max(contentEnds[index], piece.length - droppedCarriageReturns);
+
+  if (pieces.some((piece, index) => endsLineAtCarriageReturn(piece, contentEnds[index]))) {
+    const lines: DiffLines = { rawLines: [], diffLines: [] };
+    pieces.forEach((piece, index) => splitAtCarriageReturns(piece, contentEnds[index], rawEnd(piece, index), lines));
+    return lines;
+  }
+  const diffLines = pieces.map((piece, index) => sliceUpTo(piece, contentEnds[index]));
+  const rawLines = pieces.map((piece, index) => {
+    const end = rawEnd(piece, index);
+    return end === contentEnds[index] ? diffLines[index] : sliceUpTo(piece, end);
+  });
+  return { rawLines, diffLines };
+}
+
+/** Index where the carriage returns at the end of @piece start */
+function contentEnd(piece: string): number {
+  let end = piece.length;
+  while (end > 0 && piece.charCodeAt(end - 1) === carriageReturn) end--;
+  return end;
+}
+
+function endsLineAtCarriageReturn(piece: string, contentEnd: number): boolean {
+  const at = piece.indexOf('\r');
+  return at !== -1 && at < contentEnd;
+}
+
+function sliceUpTo(piece: string, end: number): string {
+  return end === piece.length ? piece : piece.slice(0, end);
+}
+
+/**
+ * Adds the lines of @piece, where each carriage return before @contentEnd ends a line. The last line keeps the
+ * carriage returns up to @rawEnd as content in the raw lines.
+ */
+function splitAtCarriageReturns(piece: string, contentEnd: number, rawEnd: number, lines: DiffLines): void {
+  let lineStart = 0;
+  for (let at = piece.indexOf('\r'); at !== -1 && at < contentEnd; at = piece.indexOf('\r', at + 1)) {
+    const line = piece.slice(lineStart, at);
+    lines.rawLines.push(line);
+    lines.diffLines.push(line);
+    lineStart = at + 1;
+  }
+  lines.rawLines.push(piece.slice(lineStart, rawEnd));
+  lines.diffLines.push(piece.slice(lineStart, contentEnd));
 }
 
 // `diff -r` writes `Binary files DIR1/path and DIR2/path differ` unquoted, so a path can contain " and ".
@@ -180,8 +243,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
   const combinedNewFile = /^new file mode (\d{6})/;
   const combinedDeletedFile = /^deleted file mode (\d{6}),(\d{6})/;
 
-  const rawLines = splitDiffLines(diffInput);
-  const diffLines = rawLines.map(line => line.replace(trailingCarriageReturns, ''));
+  const { rawLines, diffLines } = splitDiffLines(diffInput);
   const isFormatPatch = formatPatchEnvelope.test(diffLines[0]);
   let inPatchSignature = false;
 
