@@ -3,6 +3,7 @@
 import Hogan from '@profoundlogic/hogan';
 
 import { defaultTemplates } from './diff2html-templates';
+import { lineTemplates } from './line-templates';
 
 export interface RawTemplates {
   [name: string]: string;
@@ -40,7 +41,11 @@ export default class HoganJsUtils {
     const templateKey = this.templateKey(namespace, view);
     try {
       const template = this.preCompiledTemplates[templateKey];
-      return template.render(params, partials, indent);
+      const fastRender =
+        template === defaultTemplates[templateKey] && partials === undefined && indent === undefined
+          ? lineTemplates[templateKey]
+          : undefined;
+      return fastRender?.(params) ?? template.render(params, partials, indent);
     } catch (_e) {
       // eslint-disable-next-line preserve-caught-error -- Error causes require Node 16.9+.
       throw new Error(`Could not find template to render '${templateKey}'`);
