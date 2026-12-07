@@ -17,7 +17,8 @@ and fails when your working tree is more than 15% slower on any of them. The bas
 `node_modules/.cache/diff2html-bench`, and a run takes about 40 seconds.
 
 The `pre-push` git hook runs it, so a slowdown shows up before it reaches a pull request. It measures the working tree,
-so push from a clean one. If the result looks like noise, run it again. Options:
+so push from a clean one. CI also runs it on every pull request, against the base branch. If the result looks like
+noise, run it again. Options:
 
 - `--base <ref>` compares with another git ref, such as `HEAD~1`.
 - `--threshold <fraction>` changes the allowed slowdown, such as `0.1` for 10%.
