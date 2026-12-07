@@ -104,19 +104,25 @@ function prefixLength(isCombined: boolean): number {
   return isCombined ? 2 : 1;
 }
 
+const htmlEntities: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#x27;',
+  '/': '&#x2F;',
+};
+const htmlSpecialCharacter = /[&<>"'/]/;
+const htmlSpecialCharacters = /[&<>"'/]/g;
+
 /**
  * Escapes all required characters for safe HTML rendering
  */
 // TODO: Test this method inside deconstructLine since it should not be used anywhere else
 export function escapeForHtml(str: string): string {
-  return str
-    .slice(0)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#x27;')
-    .replace(/\//g, '&#x2F;');
+  return htmlSpecialCharacter.test(str)
+    ? str.replace(htmlSpecialCharacters, character => htmlEntities[character])
+    : str;
 }
 
 // eslint-disable-next-line no-control-regex -- control characters are what this matches

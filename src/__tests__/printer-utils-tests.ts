@@ -27,6 +27,16 @@ describe('Utils', () => {
       const result = escapeForHtml('/');
       expect(result).toBe('&#x2F;');
     });
+    it('should return text without special characters as it is', () => {
+      expect(escapeForHtml('const value = index + 1;')).toBe('const value = index + 1;');
+    });
+    it('should escape the ampersand of an entity already in the text once', () => {
+      expect(escapeForHtml('&lt;&amp;')).toBe('&amp;lt;&amp;amp;');
+    });
+    it('should escape the same way on repeated calls', () => {
+      const results = ['a/b', 'a/b', '<c>', 'plain', '<c>'].map(escapeForHtml);
+      expect(results).toEqual(['a&#x2F;b', 'a&#x2F;b', '&lt;c&gt;', 'plain', '&lt;c&gt;']);
+    });
     it('should escape a string containing HTML code', () => {
       const result = escapeForHtml(`<a href="/search?q=diff2html">Search 'Diff2Html'</a>`);
       expect(result).toBe(
