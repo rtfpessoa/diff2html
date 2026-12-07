@@ -79,6 +79,31 @@ describe('showInvisibles', () => {
     },
   );
 
+  it.each([OutputFormatType.LINE_BY_LINE, OutputFormatType.SIDE_BY_SIDE])(
+    'should keep the words of each side on its own line when the line ending changes in %s',
+    outputFormat => {
+      const toCrlfDiff = '--- a/notes.txt\n+++ b/notes.txt\n@@ -1 +1 @@\n-first draft\n+first draft, reviewed\r\n';
+      const toLfDiff = '--- a/notes.txt\n+++ b/notes.txt\n@@ -1 +1 @@\n-first draft, reviewed\r\n+first draft\n';
+
+      expect(codeContents(html(toCrlfDiff, { drawFileList: false, outputFormat })).sort()).toEqual(
+        ['first draft', 'first draft<ins>, reviewed</ins>'].sort(),
+      );
+      expect(codeContents(html(toLfDiff, { drawFileList: false, outputFormat })).sort()).toEqual(
+        ['first draft<del>, reviewed</del>', 'first draft'].sort(),
+      );
+    },
+  );
+
+  it.each([OutputFormatType.LINE_BY_LINE, OutputFormatType.SIDE_BY_SIDE])(
+    'should mark a changed windows line ending only on the line that has it in %s',
+    outputFormat => {
+      const lineEndingDiff = '--- a/notes.txt\n+++ b/notes.txt\n@@ -1 +1 @@\n-text\r\n+text\n';
+      const output = html(lineEndingDiff, { drawFileList: false, outputFormat, showInvisibles: true });
+
+      expect(codeContents(output).sort()).toEqual([`text<del>${marker('␍')}</del>`, 'text'].sort());
+    },
+  );
+
   it('should keep markers when the UI highlights the code', () => {
     const target = document.createElement('div');
     new Diff2HtmlUI(target, diff, { drawFileList: false, showInvisibles: true }, hljs).draw();
