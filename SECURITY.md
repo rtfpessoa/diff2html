@@ -2,10 +2,12 @@
 
 ## Supported Versions
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 2.9.x   | :white_check_mark: |
-| < 2.9   | :x:                |
+Fixes ship in a new release from `master`, so only the latest release gets them. Upgrade to it to get a fix.
+
+| Version              | Supported          |
+| -------------------- | ------------------ |
+| Latest release (3.x) | :white_check_mark: |
+| Older releases       | :x:                |
 
 ## Reporting a Vulnerability
 
