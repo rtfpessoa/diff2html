@@ -1,9 +1,13 @@
+import { describe, expect, it } from 'vitest';
 import { html, parse } from '../diff2html';
 import HoganJsUtils from '../hoganjs-utils';
 import LineByLineRenderer from '../line-by-line-renderer';
 import SideBySideRenderer from '../side-by-side-renderer';
 import { diffHighlight, newHighlightBudget } from '../render-utils';
 import { DiffStyleType, LineMatchingType, OutputFormatType } from '../types';
+
+// Vitest times out synchronous tests (Jest never did), and these take up to 8 seconds on CI runners.
+const slowTestTimeout = 30_000;
 
 /** A line of `words` distinct short words, so two such lines with different letters share no word */
 const words = (letter: string, count: number): string =>
@@ -80,7 +84,7 @@ describe('newHighlightBudget', () => {
   });
 });
 
-describe('html highlight budget', () => {
+describe('html highlight budget', { timeout: slowTestTimeout }, () => {
   it.each([OutputFormatType.LINE_BY_LINE, OutputFormatType.SIDE_BY_SIDE])(
     'should share one budget across the files of a %s render',
     outputFormat => {
@@ -91,7 +95,7 @@ describe('html highlight budget', () => {
     },
   );
 
-  it.each([LineByLineRenderer, SideBySideRenderer])('should not limit %p.generateFileHtml after a render', Renderer => {
+  it.each([LineByLineRenderer, SideBySideRenderer])('should not limit %o.generateFileHtml after a render', Renderer => {
     const files = parse(`--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a b c\n+a x c\n`);
     const renderer = new Renderer(new HoganJsUtils({}), { highlightBudget: 15 });
     renderer.render([files[0], files[0]]);

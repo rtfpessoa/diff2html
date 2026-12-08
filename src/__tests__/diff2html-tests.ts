@@ -1,7 +1,11 @@
+import { describe, expect, it } from 'vitest';
 import fs from 'fs';
 
 import { parse, html } from '../diff2html';
 import { ColorSchemeType, DiffFile, LineType, OutputFormatType } from '../types';
+
+// Vitest times out synchronous tests (Jest never did), and this one takes up to 4 seconds on CI runners.
+const slowTestTimeout = 30_000;
 
 const diffExample1 =
   'diff --git a/sample b/sample\n' +
@@ -975,7 +979,7 @@ describe('Diff2Html', () => {
       `);
     });
 
-    it('Should works with large diff blocks', () => {
+    it('Should works with large diff blocks', { timeout: slowTestTimeout }, () => {
       const diff = fs.readFileSync('src/__tests__/diffs/large.diff', 'utf-8');
       expect(() => html(diff)).not.toThrow();
     });

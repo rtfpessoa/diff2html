@@ -1,6 +1,7 @@
 /**
- * @jest-environment jsdom
+ * @vitest-environment jsdom
  */
+import { describe, expect, it } from 'vitest';
 import { parse } from '../diff2html';
 import { ColorSchemeType, DiffFile } from '../types';
 import { Diff2HtmlUI } from '../ui/js/diff2html-ui-base';

@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import SideBySideRenderer from '../side-by-side-renderer';
 import HoganJsUtils from '../hoganjs-utils';
 import { LineType, DiffLine, DiffFile, LineMatchingType, OutputFormatType } from '../types';
@@ -561,7 +562,7 @@ describe('SideBySideRenderer line numbers', () => {
     [1, '1'],
     [0, '0'],
     [null, ''],
-  ])('should render the line number %p as %j', (oldNumber, expected) => {
+  ])('should render the line number %o as %j', (oldNumber, expected) => {
     const html = new SideBySideRenderer(new HoganJsUtils({})).render(diffFiles(oldNumber));
 
     expect(html).toContain(`<td class="d2h-code-side-linenumber d2h-del d2h-change">\n      ${expected}\n    </td>`);

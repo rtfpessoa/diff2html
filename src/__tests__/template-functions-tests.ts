@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
@@ -8,6 +9,9 @@ import { defaultTemplates, renderFunctions } from '../diff2html-templates';
 import HoganJsUtils from '../hoganjs-utils';
 import { find, findDotted } from '../template-functions';
 import { Diff2HtmlConfig } from '../diff2html';
+
+// Vitest times out synchronous tests (Jest never did), and these take up to 8 seconds on CI runners.
+const slowTestTimeout = 30_000;
 
 type Params = Record<string, unknown>;
 
@@ -194,7 +198,7 @@ describe('HoganJsUtils.render with render functions', () => {
   });
 });
 
-describe('html with render functions', () => {
+describe('html with render functions', { timeout: slowTestTimeout }, () => {
   // Compiling the template text again gives templates that are not the defaults, which always render with Hogan.
   const hoganOnly = Object.fromEntries(
     templatesWithFunctions.map(name => [

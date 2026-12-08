@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { html, parse } from '../diff2html';
 import HoganJsUtils from '../hoganjs-utils';
 import LineByLineRenderer from '../line-by-line-renderer';

@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { parse } from '../diff2html';
 import { oversizedFileDiffLineCount } from '../ui/js/file-viewer';
 
