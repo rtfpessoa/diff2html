@@ -34,6 +34,8 @@ const tagsBaseTemplatesPath = 'tag';
 export default class LineByLineRenderer {
   private readonly hoganUtils: HoganJsUtils;
   private readonly config: typeof defaultLineByLineRendererConfig;
+  // Highlighting work left for the files of the current render, see renderUtils.newHighlightBudget
+  private highlightBudget: renderUtils.HighlightBudget = { remaining: Infinity };
 
   constructor(hoganUtils: HoganJsUtils, config: LineByLineRendererConfig = {}) {
     this.hoganUtils = hoganUtils;
@@ -41,6 +43,7 @@ export default class LineByLineRenderer {
   }
 
   render(diffFiles: DiffFile[]): string {
+    this.highlightBudget = renderUtils.newHighlightBudget(diffFiles, this.config);
     const diffsHtml = diffFiles
       .map(file => {
         let diffs;
@@ -202,7 +205,7 @@ export default class LineByLineRenderer {
 
       const diff =
         oldLine !== undefined && newLine !== undefined
-          ? renderUtils.diffHighlight(oldLine.content, newLine.content, isCombined, this.config)
+          ? renderUtils.diffHighlight(oldLine.content, newLine.content, isCombined, this.config, this.highlightBudget)
           : undefined;
 
       const preparedOldLine =
