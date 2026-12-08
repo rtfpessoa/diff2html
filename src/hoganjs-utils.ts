@@ -2,7 +2,7 @@
 /// <reference path="../typings/profoundlogic__hogan.d.ts" />
 import Hogan from '@profoundlogic/hogan';
 
-import { defaultTemplates } from './diff2html-templates';
+import { defaultTemplates, renderFunctions } from './diff2html-templates';
 
 export interface RawTemplates {
   [name: string]: string;
@@ -40,7 +40,10 @@ export default class HoganJsUtils {
     const templateKey = this.templateKey(namespace, view);
     try {
       const template = this.preCompiledTemplates[templateKey];
-      return template.render(params, partials, indent);
+      // A default template renders without Hogan, unless it needs an indent or a lambda (see template-functions.ts).
+      const renderFunction =
+        template === defaultTemplates[templateKey] && !indent ? renderFunctions[templateKey] : undefined;
+      return renderFunction?.(params) ?? template.render(params, partials, indent);
     } catch (_e) {
       // eslint-disable-next-line preserve-caught-error -- Error causes require Node 16.9+.
       throw new Error(`Could not find template to render '${templateKey}'`);

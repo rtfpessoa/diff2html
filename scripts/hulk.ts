@@ -23,6 +23,8 @@ import hogan from '@profoundlogic/hogan';
 import nopt from 'nopt';
 import * as mkderp from 'mkdirp';
 
+import { renderFunctionSource } from './hulk-functions';
+
 const options = nopt(
   {
     namespace: String,
@@ -128,8 +130,13 @@ function wrap(file: string, name: string, openedFile: string): string {
       // If we have a template per file the export will expose the template directly
       return options.outputdir ? `global.${objectStmt};\nmodule.exports = ${objectAccessor};` : `global.${objectStmt}`;
 
-    case 'ts':
-      return `// @ts-ignore\n${objectStmt}`;
+    case 'ts': {
+      const renderFunction = renderFunctionSource(openedFile);
+      const renderFunctionStmt = renderFunction
+        ? `\nrenderFunctions[${JSON.stringify(name)}] = ${renderFunction};`
+        : '';
+      return `// @ts-ignore\n${objectStmt}${renderFunctionStmt}`;
+    }
     default:
       return objectStmt;
   }
@@ -148,9 +155,12 @@ ${content}
 ${!options.outputdir ? `module.exports = global.${variableName};\n` : ''}})();`;
 
     case 'ts':
+      // Plain render functions for the templates that do not need Hogan, see hulk-functions.ts
       return `import Hogan from "@profoundlogic/hogan";
+import * as f from "./template-functions";
 type CompiledTemplates = { [name: string]: Hogan.Template };
 export const ${variableName}: CompiledTemplates = {};
+export const renderFunctions: { [name: string]: f.RenderFunction } = {};
 ${content}`;
 
     default:
