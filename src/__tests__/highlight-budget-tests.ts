@@ -1,4 +1,7 @@
 import { html, parse } from '../diff2html';
+import HoganJsUtils from '../hoganjs-utils';
+import LineByLineRenderer from '../line-by-line-renderer';
+import SideBySideRenderer from '../side-by-side-renderer';
 import { diffHighlight, newHighlightBudget } from '../render-utils';
 import { DiffStyleType, LineMatchingType, OutputFormatType } from '../types';
 
@@ -87,6 +90,14 @@ describe('html highlight budget', () => {
       expect(result.match(/<ins>x<\/ins>/g)).toHaveLength(1);
     },
   );
+
+  it.each([LineByLineRenderer, SideBySideRenderer])('should not limit %p.generateFileHtml after a render', Renderer => {
+    const files = parse(`--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a b c\n+a x c\n`);
+    const renderer = new Renderer(new HoganJsUtils({}), { highlightBudget: 15 });
+    renderer.render([files[0], files[0]]);
+
+    expect(JSON.stringify(renderer.generateFileHtml(files[0]))).toContain('<ins>x</ins>');
+  });
 
   it('should highlight everything without limits', () => {
     const diff = changedPairs(3, 600);

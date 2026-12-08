@@ -55,6 +55,8 @@ export default class LineByLineRenderer {
         return this.makeFileDiffHtml(file, diffs);
       })
       .join('\n');
+    // Direct calls to the public methods after this render are not limited, as before the budget existed.
+    this.highlightBudget = { remaining: Infinity };
 
     return this.hoganUtils.render(genericTemplatesPath, 'wrapper', {
       colorScheme: renderUtils.colorSchemeToCss(this.config.colorScheme),
