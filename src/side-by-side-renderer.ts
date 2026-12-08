@@ -318,14 +318,17 @@ export default class SideBySideRenderer {
   private lineTemplateData(line?: DiffPreparedLine) {
     const lineClass = 'd2h-code-side-linenumber';
     const contentClass = 'd2h-code-side-line';
+    // A DiffFile can come from JSON, where the number may be null, which renders as nothing.
+    const lineNumber = line?.number ?? undefined;
 
     return {
       type: line?.type || `${renderUtils.CSSLineClass.CONTEXT} d2h-emptyplaceholder`,
       lineClass: line !== undefined ? lineClass : `${lineClass} d2h-code-side-emptyplaceholder`,
       contentClass: line !== undefined ? contentClass : `${contentClass} d2h-code-side-emptyplaceholder`,
-      prefix: line?.prefix === ' ' ? '&nbsp;' : line?.prefix,
+      prefix: line?.prefix === ' ' ? '&nbsp;' : line && renderUtils.escapeForHtml(line.prefix),
       content: line !== undefined ? renderUtils.renderLineContent(line.content, this.config.showInvisibles) : undefined,
-      lineNumber: line?.number,
+      // The template inserts the number as HTML, so escape it like the other values a DiffFile holds.
+      lineNumber: lineNumber === undefined ? undefined : renderUtils.escapeForHtml(String(lineNumber)),
     };
   }
 }
