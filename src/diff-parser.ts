@@ -6,7 +6,7 @@ export interface DiffParserConfig {
   dstPrefix?: string;
   diffMaxChanges?: number;
   diffMaxLineLength?: number;
-  diffTooBigMessage?: (fileIndex: number) => string;
+  diffTooBigMessage?: (fileIndex: number, file: DiffFile) => string;
 }
 
 function getExtension(filename: string, language: string): string {
@@ -504,7 +504,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
 
       const message =
         typeof config.diffTooBigMessage === 'function'
-          ? config.diffTooBigMessage(files.length)
+          ? config.diffTooBigMessage(files.length, currentFile)
           : 'Diff too big to be displayed';
       startBlock(message);
       return;

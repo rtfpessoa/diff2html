@@ -68,7 +68,7 @@ export class Diff2HtmlUI {
     mountFileViewer(target, diffInput, { ...config, maxFileDiffLines }, (body, file, fileIndex) => {
       // Each file renders on its own, so give the too-big message the file's index in the whole diff.
       const fileConfig = diffTooBigMessage
-        ? { ...config, diffTooBigMessage: () => diffTooBigMessage(fileIndex) }
+        ? { ...config, diffTooBigMessage: (_: number, file: DiffFile) => diffTooBigMessage(fileIndex, file) }
         : config;
       new Diff2HtmlUI(body, [file], fileConfig, hljs).draw();
     });

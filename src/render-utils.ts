@@ -45,7 +45,7 @@ export interface RenderConfig {
   colorScheme?: ColorSchemeType;
   wrapLines?: boolean;
   showInvisibles?: boolean;
-  diffTooBigMessage?: (fileIndex: number) => string;
+  diffTooBigMessage?: (fileIndex: number, file: DiffFile) => string;
 }
 
 export const defaultRenderConfig = {
@@ -383,7 +383,8 @@ function matchChangedWords(
  * render config instead, as HTML, like the parser did.
  */
 export function blockHeaderHtml(header: string, config: RenderConfig, file?: DiffFile, fileIndex = 0): string {
-  if (file?.isTooBig && typeof config.diffTooBigMessage === 'function') return config.diffTooBigMessage(fileIndex);
+  if (file?.isTooBig && typeof config.diffTooBigMessage === 'function')
+    return config.diffTooBigMessage(fileIndex, file);
   return escapeForHtml(header);
 }
 

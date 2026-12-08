@@ -430,9 +430,9 @@ The HTML output accepts a Javascript object with configuration. Possible options
 - `diffMaxLineLength`: number of characters in a diff line after which a file diff is deemed as too big and not
   displayed, default is `undefined`
 - `diffTooBigMessage`: function allowing to customize the message in case of file diff too big (if `diffMaxChanges` or
-  `diffMaxLineLength` is set). Will be given a file index as a number and should return a string. The string is inserted
-  as HTML, so escape any untrusted data in it, such as file names. Pass it to `html` as well as `parse` when rendering
-  parsed files: a header stored in a `DiffFile` is always escaped.
+  `diffMaxLineLength` is set). Will be given the index of the file in the files being rendered and the file itself, and
+  should return a string. The string is inserted as HTML, so escape any untrusted data in it, such as file names. Pass
+  it to `html` as well as `parse` when rendering parsed files: a header stored in a `DiffFile` is always escaped.
 - `matching`: matching level: `'lines'` for matching lines, `'words'` for matching lines and words or `'none'`, default
   is `none`
 - `matchWordsThreshold`: similarity threshold for word matching, default is `0.25`

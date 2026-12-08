@@ -49,6 +49,25 @@ describe('diffTooBigMessage', () => {
     expect(result).toContain('Too big. <a href="/raw/0">Raw diff</a>');
   });
 
+  it('should give the message the file, which keeps its name when the files are a subset', () => {
+    const nameMessage = (_: number, file: DiffFile): string => `Too big: ${file.newName}`;
+    const files: DiffFile[] = parse(diff, { diffMaxChanges: 1 });
+
+    expect(html(diff, { diffMaxChanges: 1, diffTooBigMessage: nameMessage })).toContain('Too big: two.js');
+    expect(html([files[1]], { diffTooBigMessage: nameMessage })).toContain('Too big: two.js');
+  });
+
+  it('should give the message the file in the file viewer', () => {
+    const target = document.createElement('div');
+    document.body.replaceChildren(target);
+    const nameMessage = (fileIndex: number, file: DiffFile): string => `Too big: ${fileIndex} ${file.newName}`;
+    Diff2HtmlUI.mountFileViewer(target, diff, { highlight: false, diffMaxChanges: 1, diffTooBigMessage: nameMessage });
+
+    target.querySelectorAll<HTMLAnchorElement>('.d2h-file-viewer-files .d2h-file-name')[1].click();
+
+    expect(target.querySelector('.d2h-file-viewer-body')?.textContent).toContain('Too big: 1 two.js');
+  });
+
   it('should give the message the index of the file in the file viewer', () => {
     const target = document.createElement('div');
     document.body.replaceChildren(target);
