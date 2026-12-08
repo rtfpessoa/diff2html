@@ -435,12 +435,13 @@ The HTML output accepts a Javascript object with configuration. Possible options
   is `none`
 - `matchWordsThreshold`: similarity threshold for word matching, default is `0.25`
 - `maxLineLengthHighlight`: only perform diff changes highlight if lines are smaller than this, default is `10000`
-- `maxEditLengthHighlight`: only highlight the changes in a pair of lines if they need at most this many changed words
-  (or characters, with `diffStyle: 'char'`), default is `1000`
-- `highlightBudget`: work allowed for highlighting the changes of one render, counted as the words in a pair of lines
-  times the words that changed. Pairs after it runs out are shown without highlighting. Default is 100 per character of
-  the diff lines and at least 10 million, which keeps a crafted diff to a few seconds per MB. Use `Infinity` for no
-  limit
+- `maxEditLengthHighlight`: only highlight the changes in a pair of lines if they need at most this many removed plus
+  added tokens (words, spaces and punctuation, or characters with `diffStyle: 'char'`), default is `1000`
+- `highlightBudget`: work allowed for highlighting the changes of one render, counted as the tokens in a pair of lines
+  times the tokens that changed, plus the word comparisons of `matching: 'words'`, which also skips a pair with more
+  than 2500 removed times added words. Pairs after it runs out are shown without highlighting. Default is 100 per
+  character of the diff lines and at least 10 million, which keeps a crafted diff to a few seconds per MB. Use
+  `Infinity` for no limit
 - `diffStyle`: show differences level in each line: `'word'` or `'char'`, default is `'word'`
 - `renderNothingWhenEmpty`: render nothing if the diff shows no change in its comparison: `true` or `false`, default is
   `false`

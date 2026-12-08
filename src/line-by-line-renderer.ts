@@ -34,7 +34,7 @@ const tagsBaseTemplatesPath = 'tag';
 export default class LineByLineRenderer {
   private readonly hoganUtils: HoganJsUtils;
   private readonly config: typeof defaultLineByLineRendererConfig;
-  // Highlighting work left for the files of the current render, see renderUtils.newHighlightBudget
+  // Highlighting work left in the current render(), which resets it; see renderUtils.newHighlightBudget
   private highlightBudget: renderUtils.HighlightBudget = { remaining: Infinity };
 
   constructor(hoganUtils: HoganJsUtils, config: LineByLineRendererConfig = {}) {

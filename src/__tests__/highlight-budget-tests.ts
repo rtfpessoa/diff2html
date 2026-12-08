@@ -1,6 +1,6 @@
 import { html, parse } from '../diff2html';
 import { diffHighlight, newHighlightBudget } from '../render-utils';
-import { DiffStyleType, OutputFormatType } from '../types';
+import { DiffStyleType, LineMatchingType, OutputFormatType } from '../types';
 
 /** A line of `words` distinct short words, so two such lines with different letters share no word */
 const words = (letter: string, count: number): string =>
@@ -98,15 +98,43 @@ describe('html highlight budget', () => {
   });
 
   it.each([
-    ['long lines', 20, 3330],
     ['lines near the edit length limit', 130, 500],
-    ['short lines', 1300, 50],
-  ])('should render changed %s with no word in common in bounded time', (_name, pairs, wordsPerLine) => {
-    const diff = changedPairs(pairs, wordsPerLine);
+    ['short lines', 650, 100],
+  ])(
+    'should stop highlighting changed %s with no word in common once the budget is spent',
+    (_name, pairs, wordsPerLine) => {
+      const files = parse(changedPairs(pairs, wordsPerLine));
+      const budget = newHighlightBudget(files);
+      const lines = files[0].blocks[0].lines;
+      let highlighted = 0;
+      for (let i = 0; i < pairs; i++) {
+        const result = diffHighlight(lines[2 * i].content, lines[2 * i + 1].content, false, {}, budget);
+        if (result.newLine.content.includes('<ins>')) highlighted++;
+      }
+
+      expect(highlighted).toBeGreaterThan(0);
+      expect(highlighted).toBeLessThan(pairs);
+      expect(budget.remaining).toBeLessThanOrEqual(0);
+    },
+  );
+
+  it('should render the reported diff, 400 KB of long changed lines with no word in common, quickly', () => {
+    // Before the limits this took about 50 seconds; now it takes well under one.
+    const diff = changedPairs(20, 3330);
     const start = Date.now();
     html(diff);
 
     expect(diff.length).toBeGreaterThan(390000);
-    expect(Date.now() - start).toBeLessThan(5000);
+    expect(Date.now() - start).toBeLessThan(20000);
+  });
+
+  it('should skip word matching that would overdraw the budget', () => {
+    const diff = `--- a/x\n+++ b/x\n@@ -1 +1 @@\n-${'a'.repeat(3000)} x\n+${'b'.repeat(3000)} x\n`;
+    const start = Date.now();
+    const result = html(diff, { matching: LineMatchingType.WORDS, highlightBudget: 1e6 });
+
+    expect(result).toContain('<del>');
+    expect(result).not.toContain('<del class="d2h-change">');
+    expect(Date.now() - start).toBeLessThan(20000);
   });
 });

@@ -340,6 +340,42 @@ function changesWithin(
   return diff;
 }
 
+// Like `matchingMaxComparisons` for lines: the matcher compares every removed word with every added word. It applies
+// only with a finite budget, so `highlightBudget: Infinity` keeps the output of versions without limits.
+const maxWordMatchComparisons = 2500;
+
+const totalLength = (parts: jsDiff.Change[]): number => parts.reduce((length, part) => length + part.value.length, 0);
+
+/**
+ * The removed and added words of a line that `matching: 'words'` pairs up as changed words. The matcher computes an
+ * edit distance for each removed and added word, so it runs only when the budget covers twice the product of their
+ * lengths, the cost of those distances, and, with a finite budget, for up to `maxWordMatchComparisons` pairs.
+ */
+function matchChangedWords(
+  diff: jsDiff.Change[],
+  matchWordsThreshold: number,
+  budget: HighlightBudget,
+): jsDiff.Change[] {
+  const removed = diff.filter(element => element.removed);
+  const added = diff.filter(element => element.added);
+  const cost = 2 * totalLength(added) * totalLength(removed);
+  const tooManyWords = Number.isFinite(budget.remaining) && added.length * removed.length > maxWordMatchComparisons;
+  if (tooManyWords || cost > budget.remaining) return [];
+  budget.remaining -= cost;
+
+  const changedWords: jsDiff.Change[] = [];
+  matcher(added, removed).forEach(chunk => {
+    if (chunk[0].length === 1 && chunk[1].length === 1) {
+      const dist = distance(chunk[0][0], chunk[1][0]);
+      if (dist < matchWordsThreshold) {
+        changedWords.push(chunk[0][0]);
+        changedWords.push(chunk[1][0]);
+      }
+    }
+  });
+  return changedWords;
+}
+
 /**
  * Highlight differences between @diffLine1 and @diffLine2 using <ins> and <del> tags.
  *
@@ -374,18 +410,7 @@ export function diffHighlight(
 
   const changedWords: jsDiff.Change[] = [];
   if (diffStyle === 'word' && matching === 'words') {
-    const removed = diff.filter(element => element.removed);
-    const added = diff.filter(element => element.added);
-    const chunks = matcher(added, removed);
-    chunks.forEach(chunk => {
-      if (chunk[0].length === 1 && chunk[1].length === 1) {
-        const dist = distance(chunk[0][0], chunk[1][0]);
-        if (dist < matchWordsThreshold) {
-          changedWords.push(chunk[0][0]);
-          changedWords.push(chunk[1][0]);
-        }
-      }
-    });
+    changedWords.push(...matchChangedWords(diff, matchWordsThreshold, budget));
   }
 
   const highlightedLine = diff.reduce((highlightedLine, part) => {
