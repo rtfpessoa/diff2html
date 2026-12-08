@@ -105,6 +105,16 @@ describe('Utils', () => {
       });
       expect(result).toBe('src/my/file.js');
     });
+    it('should not treat paths that contain dev/null as /dev/null', () => {
+      expect(filenameDiff({ oldName: '/dev/null', newName: 'tools/dev/null-check.sh' })).toBe(
+        'tools/dev/null-check.sh',
+      );
+      expect(filenameDiff({ oldName: '/dev/null', newName: 'fixtures/dev/null' })).toBe('fixtures/dev/null');
+      expect(filenameDiff({ oldName: 'fixtures/dev/null', newName: '/dev/null' })).toBe('fixtures/dev/null');
+      expect(filenameDiff({ oldName: 'src/dev/nullable.ts', newName: 'src/dev/optional.ts' })).toBe(
+        'src/dev/{nullable.ts → optional.ts}',
+      );
+    });
   });
 
   describe('diffHighlight', () => {

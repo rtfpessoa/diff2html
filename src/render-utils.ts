@@ -65,7 +65,7 @@ const distance = rematch.newDistanceFn((change: jsDiff.Change) => change.value);
 const matcher = rematch.newMatcherFn(distance);
 
 function isDevNullName(name: string): boolean {
-  return name.indexOf('dev/null') !== -1;
+  return name === '/dev/null' || name === 'dev/null';
 }
 
 function removeInsElements(line: string): string {
