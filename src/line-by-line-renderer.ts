@@ -45,10 +45,10 @@ export default class LineByLineRenderer {
   render(diffFiles: DiffFile[]): string {
     this.highlightBudget = renderUtils.newHighlightBudget(diffFiles, this.config);
     const diffsHtml = diffFiles
-      .map(file => {
+      .map((file, fileIndex) => {
         let diffs;
         if (file.blocks.length) {
-          diffs = this.generateFileHtml(file);
+          diffs = this.generateFileHtml(file, fileIndex);
         } else {
           diffs = this.generateEmptyDiff();
         }
@@ -96,7 +96,7 @@ export default class LineByLineRenderer {
     });
   }
 
-  generateFileHtml(file: DiffFile): string {
+  generateFileHtml(file: DiffFile, fileIndex = 0): string {
     const matcher = Rematch.newMatcherFn(
       Rematch.newDistanceFn((e: DiffLine) => renderUtils.deconstructLine(e.content, file.isCombined).content),
     );
@@ -105,7 +105,7 @@ export default class LineByLineRenderer {
       .map(block => {
         let lines = this.hoganUtils.render(genericTemplatesPath, 'block-header', {
           CSSLineClass: renderUtils.CSSLineClass,
-          blockHeader: file.isTooBig ? block.header : renderUtils.escapeForHtml(block.header),
+          blockHeader: renderUtils.blockHeaderHtml(block.header, this.config, file, fileIndex),
           lineClass: 'd2h-code-linenumber',
           contentClass: 'd2h-code-line',
         });

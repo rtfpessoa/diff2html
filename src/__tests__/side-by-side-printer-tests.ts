@@ -433,7 +433,10 @@ describe('SideBySideRenderer', () => {
       ];
 
       const hoganUtils = new HoganJsUtils({});
-      const sideBySideRenderer = new SideBySideRenderer(hoganUtils);
+      // The message comes from the config as HTML; a header stored in a DiffFile is escaped.
+      const sideBySideRenderer = new SideBySideRenderer(hoganUtils, {
+        diffTooBigMessage: () => '<a href="http://example.com">Custom link to render</a>',
+      });
       const html = sideBySideRenderer.render(exampleJson);
       expect(html).toMatchInlineSnapshot(`
         "<div class="d2h-wrapper d2h-light-color-scheme">

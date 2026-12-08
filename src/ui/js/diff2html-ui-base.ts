@@ -64,9 +64,14 @@ export class Diff2HtmlUI {
       drawFileList: false,
       fileListToggle: false,
     };
-    mountFileViewer(target, diffInput, { ...config, maxFileDiffLines }, (body, file) =>
-      new Diff2HtmlUI(body, [file], config, hljs).draw(),
-    );
+    const { diffTooBigMessage } = config;
+    mountFileViewer(target, diffInput, { ...config, maxFileDiffLines }, (body, file, fileIndex) => {
+      // Each file renders on its own, so give the too-big message the file's index in the whole diff.
+      const fileConfig = diffTooBigMessage
+        ? { ...config, diffTooBigMessage: (_: number, file: DiffFile) => diffTooBigMessage(fileIndex, file) }
+        : config;
+      new Diff2HtmlUI(body, [file], fileConfig, hljs).draw();
+    });
   }
 
   readonly config: typeof defaultDiff2HtmlUIConfig & Pick<Diff2HtmlUIConfig, 'highlightMultiline'>;

@@ -45,10 +45,10 @@ export default class SideBySideRenderer {
   render(diffFiles: DiffFile[]): string {
     this.highlightBudget = renderUtils.newHighlightBudget(diffFiles, this.config);
     const diffsHtml = diffFiles
-      .map(file => {
+      .map((file, fileIndex) => {
         let diffs;
         if (file.blocks.length) {
-          diffs = this.generateFileHtml(file);
+          diffs = this.generateFileHtml(file, fileIndex);
         } else {
           diffs = this.generateEmptyDiff();
         }
@@ -105,7 +105,7 @@ export default class SideBySideRenderer {
     };
   }
 
-  generateFileHtml(file: DiffFile): FileHtml {
+  generateFileHtml(file: DiffFile, fileIndex = 0): FileHtml {
     const matcher = Rematch.newMatcherFn(
       Rematch.newDistanceFn((e: DiffLine) => renderUtils.deconstructLine(e.content, file.isCombined).content),
     );
@@ -113,7 +113,7 @@ export default class SideBySideRenderer {
     return file.blocks
       .map(block => {
         const fileHtml = {
-          left: this.makeHeaderHtml(block.header, file),
+          left: this.makeHeaderHtml(block.header, file, fileIndex),
           right: this.config.wrapLines === true ? '' : this.makeHeaderHtml(''),
         };
 
@@ -215,8 +215,8 @@ export default class SideBySideRenderer {
     return doMatching ? matcher(oldLines, newLines) : [[oldLines, newLines]];
   }
 
-  makeHeaderHtml(blockHeader: string, file?: DiffFile): string {
-    const content = file?.isTooBig ? blockHeader : renderUtils.escapeForHtml(blockHeader);
+  makeHeaderHtml(blockHeader: string, file?: DiffFile, fileIndex = 0): string {
+    const content = renderUtils.blockHeaderHtml(blockHeader, this.config, file, fileIndex);
     if (this.config.wrapLines === true) return this.generateWrappedInfoHtml(content);
 
     return this.hoganUtils.render(genericTemplatesPath, 'block-header', {

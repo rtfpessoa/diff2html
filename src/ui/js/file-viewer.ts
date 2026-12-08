@@ -43,7 +43,7 @@ export function mountFileViewer(
   target: HTMLElement,
   diffInput: string | DiffFile[],
   config: Diff2HtmlConfig & { fileContentToggle?: boolean; maxFileDiffLines?: number },
-  drawFile: (body: HTMLElement, file: DiffFile) => void,
+  drawFile: (body: HTMLElement, file: DiffFile, fileIndex: number) => void,
 ): void {
   const limit = config.maxFileDiffLines;
   if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 0)) {
@@ -87,7 +87,7 @@ export function mountFileViewer(
 
   function render(index: number): HTMLElement {
     const body = document.createElement('div');
-    drawFile(body, files[index]);
+    drawFile(body, files[index], index);
     const saved = viewed.get(index);
     if (config.fileContentToggle && saved !== undefined) restoreViewed(body, saved);
     return body;

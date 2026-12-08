@@ -45,6 +45,7 @@ export interface RenderConfig {
   colorScheme?: ColorSchemeType;
   wrapLines?: boolean;
   showInvisibles?: boolean;
+  diffTooBigMessage?: (fileIndex: number, file: DiffFile) => string;
 }
 
 export const defaultRenderConfig = {
@@ -374,6 +375,17 @@ function matchChangedWords(
     }
   });
   return changedWords;
+}
+
+/**
+ * The HTML of a block header. The parser stores the `diffTooBigMessage` text as the header of a file marked too big,
+ * but a DiffFile can come from JSON, so a stored header is always escaped. A too-big file shows the message from the
+ * render config instead, as HTML, like the parser did.
+ */
+export function blockHeaderHtml(header: string, config: RenderConfig, file?: DiffFile, fileIndex = 0): string {
+  if (file?.isTooBig && typeof config.diffTooBigMessage === 'function')
+    return config.diffTooBigMessage(fileIndex, file);
+  return escapeForHtml(header);
 }
 
 /**
