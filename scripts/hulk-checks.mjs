@@ -99,3 +99,14 @@ test('ts wrapper imports hogan through its default export', t => {
   assert.match(output, /^import Hogan from "@profoundlogic\/hogan";\n/);
   assert.match(output, /templates\["greeting"\] = new Hogan\.Template/);
 });
+
+test('ts wrapper adds a render function for each template without partials', t => {
+  const directory = setup(t);
+  writeFileSync(join(directory, 'with-partial.mustache'), '{{>icon}} {{name}}\n');
+  const output = hulk(directory, '--wrapper', 'ts');
+  assert.match(output, /^import \* as f from "\.\/template-functions";$/m);
+  assert.match(output, /^renderFunctions\["greeting"\] = f\.renderFunction\(/m);
+  assert.match(output, /f\.escape\(f\.find\(c, "name"\)\)/);
+  assert.doesNotMatch(output, /renderFunctions\["with-partial"\]/);
+  assert.match(output, /templates\["with-partial"\] = new Hogan\.Template/);
+});
