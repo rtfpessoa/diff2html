@@ -2,6 +2,7 @@ import SideBySideRenderer from '../side-by-side-renderer';
 import HoganJsUtils from '../hoganjs-utils';
 import { LineType, DiffLine, DiffFile, LineMatchingType } from '../types';
 import { CSSLineClass } from '../render-utils';
+import { parse } from '../diff-parser';
 
 describe('SideBySideRenderer', () => {
   describe('generateEmptyDiff', () => {
@@ -534,5 +535,31 @@ describe('SideBySideRenderer', () => {
         }
       `);
     });
+  });
+});
+
+describe('SideBySideRenderer line numbers', () => {
+  const diffFiles = (oldNumber: unknown): DiffFile[] => {
+    const files = parse('--- a/x.js\n+++ b/x.js\n@@ -1 +1 @@\n-a\n+b\n');
+    (files[0].blocks[0].lines[0] as { oldNumber: unknown }).oldNumber = oldNumber;
+    return files;
+  };
+  const payload = '<img src=x onerror=alert(1)>';
+
+  it('should escape a line number that holds HTML', () => {
+    const html = new SideBySideRenderer(new HoganJsUtils({})).render(diffFiles(payload));
+
+    expect(html).not.toContain(payload);
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+  });
+
+  it.each([
+    [1, '1'],
+    [0, '0'],
+    [null, ''],
+  ])('should render the line number %p as %j', (oldNumber, expected) => {
+    const html = new SideBySideRenderer(new HoganJsUtils({})).render(diffFiles(oldNumber));
+
+    expect(html).toContain(`<td class="d2h-code-side-linenumber d2h-del d2h-change">\n      ${expected}\n    </td>`);
   });
 });
