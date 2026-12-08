@@ -580,7 +580,10 @@ describe('LineByLineRenderer', () => {
       ];
 
       const hoganUtils = new HoganJsUtils({});
-      const lineByLineRenderer = new LineByLineRenderer(hoganUtils);
+      // The message comes from the config as HTML; a header stored in a DiffFile is escaped.
+      const lineByLineRenderer = new LineByLineRenderer(hoganUtils, {
+        diffTooBigMessage: () => '<a href="http://example.com">Custom link to render</a>',
+      });
       const html = lineByLineRenderer.render(exampleJson);
       expect(html).toMatchInlineSnapshot(`
         "<div class="d2h-wrapper d2h-light-color-scheme">
