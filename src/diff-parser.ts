@@ -1,3 +1,4 @@
+import { splitBinaryFiles, splitGitDiffStart, splitUnixBinaryFilenames, stripTimestamp } from './diff-header-names';
 import { DiffFile, DiffBlock, DiffLine, LineType } from './types';
 
 export interface DiffParserConfig {
@@ -17,16 +18,8 @@ function startsWithAny(str: string, prefixes: string[]): boolean {
   return prefixes.reduce<boolean>((startsWith, prefix) => startsWith || str.startsWith(prefix), false);
 }
 
-const quotedFilename = /"(?:[^"\\]|\\.)*"/;
-const prefixedFilenamePattern = `${quotedFilename.source}|[a-ciow]/[^"]+`;
-const binaryFilenamePattern = `${quotedFilename.source}|[^"]+`;
-const gitDiffStart = new RegExp(`^diff --git (${prefixedFilenamePattern}) (${prefixedFilenamePattern})$`);
 const isGitFileHeader = (line: string): boolean => line.startsWith('diff --git') || line.startsWith('diff --combined');
 const formatPatchEnvelope = /^From (?:[0-9a-f]{40}|[0-9a-f]{64}) Mon Sep 17 00:00:00 2001$/;
-const unixDiffBinaryStart = new RegExp(
-  `^Binary files (${prefixedFilenamePattern}) and (${prefixedFilenamePattern}) differ$`,
-);
-const binaryFiles = new RegExp(`^Binary files (${binaryFilenamePattern}) and (${binaryFilenamePattern}) differ$`);
 const carriageReturn = 13;
 
 interface DiffLines {
@@ -104,32 +97,6 @@ function splitAtCarriageReturns(piece: string, contentEnd: number, rawEnd: numbe
   lines.diffLines.push(piece.slice(lineStart, contentEnd));
 }
 
-// `diff -r` writes `Binary files DIR1/path and DIR2/path differ` unquoted, so a path can contain " and ".
-// Both sides end with the same relative path, so split where the two names share the longest suffix.
-function splitUnixBinaryFilenames(line: string): [string, string] | null {
-  const match = /^Binary files (.+) differ$/.exec(line);
-  if (!match) return null;
-  const names = match[1];
-  let best: [string, string] | null = null;
-  let bestSuffix = -1;
-  for (let at = names.indexOf(' and '); at !== -1; at = names.indexOf(' and ', at + 1)) {
-    const oldName = names.slice(0, at);
-    const newName = names.slice(at + ' and '.length);
-    let suffix = 0;
-    while (
-      suffix < Math.min(oldName.length, newName.length) &&
-      oldName[oldName.length - 1 - suffix] === newName[newName.length - 1 - suffix]
-    ) {
-      suffix++;
-    }
-    if (suffix >= bestSuffix) {
-      best = [oldName, newName];
-      bestSuffix = suffix;
-    }
-  }
-  return best;
-}
-
 const gitEscapes: Record<string, string> = {
   a: '\x07',
   b: '\b',
@@ -187,7 +154,7 @@ function getHeaderFilename(line: string, isGitDiff: boolean, extraPrefix?: strin
     if (tab !== -1) path = path.slice(0, tab);
     // A copy with its tabs turned into spaces can still end with a GNU timestamp,
     // e.g. 2016-10-25 11:37:14.000000000 +0200.
-    path = path.replace(/\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)? [+-]\d{4}.*$/, '');
+    path = stripTimestamp(path);
   }
   return getFilename(path, extraPrefix);
 }
@@ -392,17 +359,23 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     currentBlock.lines.push(currentLine);
   }
 
+  // The last scan of existHunkHeader: lines after `from` and before `until` have neither a file header nor a hunk
+  // header, so a call for any line in between gives the same answer without scanning again.
+  let hunkHeaderScan = { from: -1, until: -1, found: false };
+
   /*
    * Checks if there is a hunk header coming before a new file starts
    *
    * Hunk header is a group of three lines started by ( `--- ` , `+++ ` , `@@` )
    */
   function existHunkHeader(lineIdx: number): boolean {
-    let idx = lineIdx + 1;
+    if (lineIdx >= hunkHeaderScan.from && lineIdx < hunkHeaderScan.until) return hunkHeaderScan.found;
 
+    let idx = lineIdx + 1;
+    let found = false;
     while (idx < diffLines.length - 3) {
       if (isGitFileHeader(diffLines[idx])) {
-        return false;
+        break;
       }
 
       if (
@@ -410,13 +383,15 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
         diffLines[idx + 1].startsWith(newFileNameHeader) &&
         diffLines[idx + 2].startsWith(hunkHeaderPrefix)
       ) {
-        return true;
+        found = true;
+        break;
       }
 
       idx++;
     }
 
-    return false;
+    hunkHeaderScan = { from: lineIdx, until: idx, found };
+    return found;
   }
 
   diffLines.forEach((line, lineIndex) => {
@@ -466,9 +441,9 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
       startFile();
 
       // diff --git a/blocked_delta_results.png b/blocked_delta_results.png
-      if ((values = gitDiffStart.exec(line))) {
-        possibleOldName = getFilename(values[1], config.srcPrefix);
-        possibleNewName = getFilename(values[2], config.dstPrefix);
+      if ((values = splitGitDiffStart(line))) {
+        possibleOldName = getFilename(values[0], config.srcPrefix);
+        possibleNewName = getFilename(values[1], config.dstPrefix);
       }
 
       if (currentFile === null) {
@@ -481,9 +456,9 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
 
     if (line.startsWith('Binary files') && !currentFile?.isGitDiff) {
       startFile();
-      if ((values = unixDiffBinaryStart.exec(line))) {
-        possibleOldName = getFilename(values[1], config.srcPrefix);
-        possibleNewName = getFilename(values[2], config.dstPrefix);
+      if ((values = splitBinaryFiles(line, true))) {
+        possibleOldName = getFilename(values[0], config.srcPrefix);
+        possibleNewName = getFilename(values[1], config.dstPrefix);
       } else if ((values = splitUnixBinaryFilenames(line))) {
         possibleOldName = getFilename(values[0], config.srcPrefix);
         possibleNewName = getFilename(values[1], config.dstPrefix);
@@ -633,10 +608,10 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
         currentFile.newName = unquoteFilename(values[1]);
       }
       currentFile.isRename = true;
-    } else if ((values = binaryFiles.exec(line))) {
+    } else if ((values = splitBinaryFiles(line, false))) {
       currentFile.isBinary = true;
-      currentFile.oldName = getFilename(values[1], config.srcPrefix);
-      currentFile.newName = getFilename(values[2], config.dstPrefix);
+      currentFile.oldName = getFilename(values[0], config.srcPrefix);
+      currentFile.newName = getFilename(values[1], config.dstPrefix);
       startBlock('Binary file');
     } else if (binaryDiff.test(line)) {
       currentFile.isBinary = true;
