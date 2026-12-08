@@ -1,8 +1,9 @@
 import SideBySideRenderer from '../side-by-side-renderer';
 import HoganJsUtils from '../hoganjs-utils';
-import { LineType, DiffLine, DiffFile, LineMatchingType } from '../types';
+import { LineType, DiffLine, DiffFile, LineMatchingType, OutputFormatType } from '../types';
 import { CSSLineClass } from '../render-utils';
 import { parse } from '../diff-parser';
+import { html } from '../diff2html';
 
 describe('SideBySideRenderer', () => {
   describe('generateEmptyDiff', () => {
@@ -562,4 +563,20 @@ describe('SideBySideRenderer line numbers', () => {
 
     expect(html).toContain(`<td class="d2h-code-side-linenumber d2h-del d2h-change">\n      ${expected}\n    </td>`);
   });
+});
+
+describe('line prefixes from a DiffFile', () => {
+  it.each([OutputFormatType.LINE_BY_LINE, OutputFormatType.SIDE_BY_SIDE])(
+    'should escape a combined line prefix that holds markup in %s output',
+    outputFormat => {
+      const files = parse('--- a/x.js\n+++ b/x.js\n@@ -1 +1 @@\n-a\n+b\n');
+      files[0].isCombined = true;
+      files[0].blocks[0].lines[0].content = '<!x';
+
+      const output = html(files, { outputFormat });
+
+      expect(output).toContain('<span class="d2h-code-line-prefix">&lt;!</span>');
+      expect(output).not.toContain('<span class="d2h-code-line-prefix"><!</span>');
+    },
+  );
 });

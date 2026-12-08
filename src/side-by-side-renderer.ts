@@ -325,7 +325,7 @@ export default class SideBySideRenderer {
       type: line?.type || `${renderUtils.CSSLineClass.CONTEXT} d2h-emptyplaceholder`,
       lineClass: line !== undefined ? lineClass : `${lineClass} d2h-code-side-emptyplaceholder`,
       contentClass: line !== undefined ? contentClass : `${contentClass} d2h-code-side-emptyplaceholder`,
-      prefix: line?.prefix === ' ' ? '&nbsp;' : line?.prefix,
+      prefix: line?.prefix === ' ' ? '&nbsp;' : line && renderUtils.escapeForHtml(line.prefix),
       content: line !== undefined ? renderUtils.renderLineContent(line.content, this.config.showInvisibles) : undefined,
       // The template inserts the number as HTML, so escape it like the other values a DiffFile holds.
       lineNumber: lineNumber === undefined ? undefined : renderUtils.escapeForHtml(String(lineNumber)),
