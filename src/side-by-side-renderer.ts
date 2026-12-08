@@ -34,6 +34,8 @@ const tagsBaseTemplatesPath = 'tag';
 export default class SideBySideRenderer {
   private readonly hoganUtils: HoganJsUtils;
   private readonly config: typeof defaultSideBySideRendererConfig;
+  // Highlighting work left in the current render(), which resets it; see renderUtils.newHighlightBudget
+  private highlightBudget: renderUtils.HighlightBudget = { remaining: Infinity };
 
   constructor(hoganUtils: HoganJsUtils, config: SideBySideRendererConfig = {}) {
     this.hoganUtils = hoganUtils;
@@ -41,6 +43,7 @@ export default class SideBySideRenderer {
   }
 
   render(diffFiles: DiffFile[]): string {
+    this.highlightBudget = renderUtils.newHighlightBudget(diffFiles, this.config);
     const diffsHtml = diffFiles
       .map(file => {
         let diffs;
@@ -52,6 +55,8 @@ export default class SideBySideRenderer {
         return this.makeFileDiffHtml(file, diffs);
       })
       .join('\n');
+    // Direct calls to the public methods after this render are not limited, as before the budget existed.
+    this.highlightBudget = { remaining: Infinity };
 
     return this.hoganUtils.render(genericTemplatesPath, 'wrapper', {
       colorScheme: renderUtils.colorSchemeToCss(this.config.colorScheme),
@@ -235,7 +240,7 @@ export default class SideBySideRenderer {
 
       const diff =
         oldLine !== undefined && newLine !== undefined
-          ? renderUtils.diffHighlight(oldLine.content, newLine.content, isCombined, this.config)
+          ? renderUtils.diffHighlight(oldLine.content, newLine.content, isCombined, this.config, this.highlightBudget)
           : undefined;
 
       const preparedOldLine =
