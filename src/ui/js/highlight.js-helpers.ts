@@ -679,5 +679,8 @@ const languagesToExt: { [_: string]: string } = {
 };
 
 export function getLanguage(fileExtension: string): string {
-  return languagesToExt[fileExtension] ?? 'plaintext';
+  // Only the map's own keys: an extension such as `.constructor` names an Object.prototype member.
+  return Object.prototype.hasOwnProperty.call(languagesToExt, fileExtension)
+    ? languagesToExt[fileExtension]
+    : 'plaintext';
 }
