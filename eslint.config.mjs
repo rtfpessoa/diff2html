@@ -1,7 +1,7 @@
 import globals from 'globals';
 import eslint from '@eslint/js';
 import tseslint from 'typescript-eslint';
-import pluginJest from 'eslint-plugin-jest';
+import vitest from '@vitest/eslint-plugin';
 import json from '@eslint/json';
 import pluginPromise from 'eslint-plugin-promise';
 
@@ -41,12 +41,18 @@ export default [
     },
   },
   {
-    ...pluginJest.configs['flat/recommended'],
-    ...pluginJest.configs['flat/style'],
-    files: ['src/__tests__/**/*tests.ts'],
-    plugins: { jest: pluginJest },
-    languageOptions: {
-      globals: pluginJest.environments.globals.globals,
+    ...vitest.configs.recommended,
+    // Keep in sync with include in vitest.config.mts.
+    files: ['src/__tests__/**/*-tests.ts'],
+    rules: {
+      ...vitest.configs.recommended.rules,
+      'vitest/prefer-to-be': 'error',
+      'vitest/prefer-to-contain': 'error',
+      'vitest/prefer-to-have-length': 'error',
+      'vitest/no-alias-methods': 'error',
+      'vitest/no-test-prefixes': 'error',
+      // Not enforced before the Vitest port: 10 expects inside conditionals in 3 test files.
+      'vitest/no-conditional-expect': 'off',
     },
   },
   {

@@ -1,5 +1,8 @@
+import { describe, expect, it, vi } from 'vitest';
 // ESM CDNs such as jspm convert the CommonJS hogan package into a module with only a default export.
-jest.mock('@profoundlogic/hogan', () => ({ __esModule: true, default: jest.requireActual('@profoundlogic/hogan') }));
+vi.mock('@profoundlogic/hogan', async importOriginal => ({
+  default: (await importOriginal<{ default: unknown }>()).default,
+}));
 
 import { html } from '../diff2html';
 
