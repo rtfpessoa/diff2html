@@ -18,7 +18,9 @@ function startsWithAny(str: string, prefixes: string[]): boolean {
   return prefixes.reduce<boolean>((startsWith, prefix) => startsWith || str.startsWith(prefix), false);
 }
 
-const isGitFileHeader = (line: string): boolean => line.startsWith('diff --git') || line.startsWith('diff --combined');
+// A combined diff starts with `diff --combined <path>` (-c) or `diff --cc <path>` (--cc, what git shows for merges).
+const isGitFileHeader = (line: string): boolean =>
+  line.startsWith('diff --git') || line.startsWith('diff --combined') || line.startsWith('diff --cc');
 const formatPatchEnvelope = /^From (?:[0-9a-f]{40}|[0-9a-f]{64}) Mon Sep 17 00:00:00 2001$/;
 const carriageReturn = 13;
 

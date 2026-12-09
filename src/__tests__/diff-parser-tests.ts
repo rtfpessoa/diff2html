@@ -1207,6 +1207,44 @@ describe('DiffParser', () => {
       `);
     });
 
+    it('should start a new file at a diff --cc header', () => {
+      // `git show --format= <commit> <merge>`: git shows the merge in the dense combined format.
+      const diff =
+        'diff --git a/notes.txt b/notes.txt\n' +
+        'index 258cd57..f396ab0 100644\n' +
+        '--- a/notes.txt\n' +
+        '+++ b/notes.txt\n' +
+        '@@ -1 +1,2 @@\n' +
+        ' todo\n' +
+        '+done\n' +
+        'diff --cc readme.txt\n' +
+        'index 02dc020,9550552..07eb45e\n' +
+        '--- a/readme.txt\n' +
+        '+++ b/readme.txt\n' +
+        '@@@ -1,3 -1,3 +1,3 @@@\n' +
+        '  one\n' +
+        '- two main\n' +
+        ' -two side\n' +
+        '++two merged\n' +
+        '  three\n';
+      const result = parse(diff);
+      expect(
+        result.map(file => [
+          file.oldName,
+          file.newName,
+          file.isGitDiff,
+          file.isCombined,
+          file.addedLines,
+          file.deletedLines,
+          file.blocks.map(block => [block.header, block.lines.length]),
+        ]),
+      ).toEqual([
+        ['notes.txt', 'notes.txt', true, false, 1, 0, [['@@ -1 +1,2 @@', 2]]],
+        ['readme.txt', 'readme.txt', true, true, 1, 2, [['@@@ -1,3 -1,3 +1,3 @@@', 5]]],
+      ]);
+      expect([result[0].checksumBefore, result[0].checksumAfter]).toEqual(['258cd57', 'f396ab0']);
+    });
+
     it('should parse diffs with copied files', () => {
       const diff =
         'diff --git a/index.js b/more-index.js\n' +
