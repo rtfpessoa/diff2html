@@ -1245,6 +1245,33 @@ describe('DiffParser', () => {
       expect([result[0].checksumBefore, result[0].checksumAfter]).toEqual(['258cd57', 'f396ab0']);
     });
 
+    it('should list a binary file of a diff --cc', () => {
+      // `git diff` during a merge with a conflicted binary file.
+      const diff =
+        'diff --cc img.png\n' +
+        'index 53ebb7c,a98f84b..0000000\n' +
+        'Binary files differ\n' +
+        'diff --cc a b.png\n' +
+        'index 1111111,2222222..0000000\n' +
+        'Binary files differ\n' +
+        'diff --cc "\\303\\244.png"\n' +
+        'index 3333333,4444444..0000000\n' +
+        'Binary files differ\n';
+      const result = parse(diff);
+      expect(
+        result.map(file => [
+          file.oldName,
+          file.newName,
+          file.isBinary,
+          file.blocks.map(block => [block.header, block.lines.length]),
+        ]),
+      ).toEqual([
+        ['img.png', 'img.png', true, [['Binary file', 0]]],
+        ['a b.png', 'a b.png', true, [['Binary file', 0]]],
+        ['ä.png', 'ä.png', true, [['Binary file', 0]]],
+      ]);
+    });
+
     it('should parse diffs with copied files', () => {
       const diff =
         'diff --git a/index.js b/more-index.js\n' +

@@ -446,6 +446,9 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
       if ((values = splitGitDiffStart(line))) {
         possibleOldName = getFilename(values[0], config.srcPrefix);
         possibleNewName = getFilename(values[1], config.dstPrefix);
+      } else if ((values = /^diff --(?:cc|combined) (.+)/.exec(line))) {
+        // A combined diff names the file once, and a binary file has no ---/+++ lines to name it.
+        possibleOldName = possibleNewName = unquoteFilename(values[1]);
       }
 
       if (currentFile === null) {
@@ -614,6 +617,10 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
       currentFile.isBinary = true;
       currentFile.oldName = getFilename(values[0], config.srcPrefix);
       currentFile.newName = getFilename(values[1], config.dstPrefix);
+      startBlock('Binary file');
+    } else if (line === 'Binary files differ') {
+      // A combined diff of a binary file, such as one in a merge conflict, names no files here.
+      currentFile.isBinary = true;
       startBlock('Binary file');
     } else if (binaryDiff.test(line)) {
       currentFile.isBinary = true;
