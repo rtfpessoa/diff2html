@@ -1191,10 +1191,10 @@ describe('DiffParser', () => {
                 "oldStartLine2": 98,
               },
             ],
-            "checksumAfter": "fabadb8",
+            "checksumAfter": "4866510",
             "checksumBefore": [
+              "fabadb8",
               "cc95eb0",
-              "4866510",
             ],
             "deletedLines": 2,
             "isCombined": true,
@@ -1205,6 +1205,26 @@ describe('DiffParser', () => {
           },
         ]
       `);
+    });
+
+    it('should parse the parent and result modes and hashes of a combined diff', () => {
+      const diff =
+        'diff --combined f\n' +
+        'index 59362d4,7be73ce..f763426\n' +
+        'mode 100644,100755..100755\n' +
+        '--- a/f\n' +
+        '+++ b/f\n' +
+        '@@@ -1,3 -1,3 +1,3 @@@\n' +
+        '  a\n' +
+        '- b2\n' +
+        ' -B\n' +
+        '++merged\n' +
+        '  c\n';
+      const [file] = parse(diff);
+      expect(file.checksumBefore).toEqual(['59362d4', '7be73ce']);
+      expect(file.checksumAfter).toBe('f763426');
+      expect(file.oldMode).toEqual(['100644', '100755']);
+      expect(file.newMode).toBe('100755');
     });
 
     it('should parse diffs with copied files', () => {

@@ -625,11 +625,13 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
       currentFile.checksumAfter = values[2];
       if (values[3]) currentFile.mode = values[3];
     } else if ((values = combinedIndex.exec(line))) {
-      currentFile.checksumBefore = [values[2], values[3]];
-      currentFile.checksumAfter = values[1];
+      // index <parent>,<parent>..<result>
+      currentFile.checksumBefore = [values[1], values[2]];
+      currentFile.checksumAfter = values[3];
     } else if ((values = combinedMode.exec(line))) {
-      currentFile.oldMode = [values[2], values[3]];
-      currentFile.newMode = values[1];
+      // mode <parent>,<parent>..<result>
+      currentFile.oldMode = [values[1], values[2]];
+      currentFile.newMode = values[3];
     } else if ((values = combinedNewFile.exec(line))) {
       currentFile.newFileMode = values[1];
       currentFile.isNew = true;
