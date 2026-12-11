@@ -18,7 +18,9 @@ function startsWithAny(str: string, prefixes: string[]): boolean {
   return prefixes.reduce<boolean>((startsWith, prefix) => startsWith || str.startsWith(prefix), false);
 }
 
-const isGitFileHeader = (line: string): boolean => line.startsWith('diff --git') || line.startsWith('diff --combined');
+// A combined diff starts with `diff --combined <path>` (-c) or `diff --cc <path>` (--cc, what git shows for merges).
+const isGitFileHeader = (line: string): boolean =>
+  line.startsWith('diff --git') || line.startsWith('diff --combined') || line.startsWith('diff --cc');
 const formatPatchEnvelope = /^From (?:[0-9a-f]{40}|[0-9a-f]{64}) Mon Sep 17 00:00:00 2001$/;
 const carriageReturn = 13;
 
@@ -205,6 +207,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
   const binaryDiff = /^GIT binary patch/;
 
   /* Combined Diff */
+  const combinedDiffStart = /^diff --(?:cc|combined) (.+)/;
   const combinedIndex = /^index ([\da-z]+),([\da-z]+)\.\.([\da-z]+)/;
   const combinedMode = /^mode (\d{6}),(\d{6})\.\.(\d{6})/;
   const combinedNewFile = /^new file mode (\d{6})/;
@@ -444,6 +447,9 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
       if ((values = splitGitDiffStart(line))) {
         possibleOldName = getFilename(values[0], config.srcPrefix);
         possibleNewName = getFilename(values[1], config.dstPrefix);
+      } else if ((values = combinedDiffStart.exec(line))) {
+        // A combined diff names the file once, and a binary file has no ---/+++ lines to name it.
+        possibleOldName = possibleNewName = unquoteFilename(values[1]);
       }
 
       if (currentFile === null) {
@@ -612,6 +618,10 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
       currentFile.isBinary = true;
       currentFile.oldName = getFilename(values[0], config.srcPrefix);
       currentFile.newName = getFilename(values[1], config.dstPrefix);
+      startBlock('Binary file');
+    } else if (line === 'Binary files differ') {
+      // A combined diff of a binary file, such as one in a merge conflict, names no files here.
+      currentFile.isBinary = true;
       startBlock('Binary file');
     } else if (binaryDiff.test(line)) {
       currentFile.isBinary = true;
