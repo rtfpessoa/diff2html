@@ -207,6 +207,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
   const binaryDiff = /^GIT binary patch/;
 
   /* Combined Diff */
+  const combinedDiffStart = /^diff --(?:cc|combined) (.+)/;
   const combinedIndex = /^index ([\da-z]+),([\da-z]+)\.\.([\da-z]+)/;
   const combinedMode = /^mode (\d{6}),(\d{6})\.\.(\d{6})/;
   const combinedNewFile = /^new file mode (\d{6})/;
@@ -446,7 +447,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
       if ((values = splitGitDiffStart(line))) {
         possibleOldName = getFilename(values[0], config.srcPrefix);
         possibleNewName = getFilename(values[1], config.dstPrefix);
-      } else if ((values = /^diff --(?:cc|combined) (.+)/.exec(line))) {
+      } else if ((values = combinedDiffStart.exec(line))) {
         // A combined diff names the file once, and a binary file has no ---/+++ lines to name it.
         possibleOldName = possibleNewName = unquoteFilename(values[1]);
       }
