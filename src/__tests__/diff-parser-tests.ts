@@ -409,6 +409,16 @@ describe('DiffParser', () => {
       expect([file.oldName, file.newName, file.isBinary]).toEqual(['üni and foo.bin', 'üni and foo.bin', true]);
     });
 
+    it.each([
+      ['modified', 'a/bin and b', 'b/bin and b', 'bin and b', 'bin and b'],
+      ['added', '/dev/null', 'b/new and b', '/dev/null', 'new and b'],
+      ['deleted', 'a/new and b', '/dev/null', 'new and b', '/dev/null'],
+    ])('should keep " and " inside the name of a %s binary file', (_, oldPath, newPath, oldName, newName) => {
+      const diff = `diff --git a/x b/x\nindex 8fbd332..a548eec 100644\nBinary files ${oldPath} and ${newPath} differ\n`;
+      const [file] = parse(diff);
+      expect([file.oldName, file.newName, file.isBinary]).toEqual([oldName, newName, true]);
+    });
+
     it('should parse diff with prefix', () => {
       const diff =
         'diff --git "\tbla with \ttab.scala" "\tbla with \ttab.scala"\n' +

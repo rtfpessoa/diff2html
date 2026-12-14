@@ -11,10 +11,13 @@ const lineTerminator = /[\n\r\u2028\u2029]/;
 interface NamePattern {
   /** Whether an unquoted name needs a git prefix such as `a/` before its first character */
   prefixed: boolean;
+  /** Whether `/dev/null` is a name, as git writes for a file that is added or deleted */
+  devNull?: boolean;
 }
 
 /** An unquoted name: `[a-ciow]/[^"]+` when prefixed, `[^"]+` otherwise. `from` and `to` bound it in `text`. */
-function isUnquotedName(text: string, from: number, to: number, { prefixed }: NamePattern): boolean {
+function isUnquotedName(text: string, from: number, to: number, { prefixed, devNull }: NamePattern): boolean {
+  if (devNull && to - from === 9 && text.startsWith('/dev/null', from)) return true;
   if (!prefixed) return to > from;
   return to - from > 2 && 'abciow'.includes(text[from]) && text[from + 1] === '/';
 }
@@ -68,10 +71,13 @@ function binaryFilesNames(line: string): string | null {
     : null;
 }
 
-/** The names of `Binary files <name> and <name> differ`, each quoted or with a git prefix when `prefixed` */
-export function splitBinaryFiles(line: string, prefixed: boolean): [string, string] | null {
+/**
+ * The names of `Binary files <name> and <name> differ`, each quoted or with a git prefix when `prefixed`, or
+ * `/dev/null` when `devNull`
+ */
+export function splitBinaryFiles(line: string, prefixed: boolean, devNull = false): [string, string] | null {
   const names = binaryFilesNames(line);
-  return names === null ? null : splitNames(names, ' and ', { prefixed });
+  return names === null ? null : splitNames(names, ' and ', { prefixed, devNull });
 }
 
 /** For each position, the length of the longest common prefix of `text` and the text from that position */

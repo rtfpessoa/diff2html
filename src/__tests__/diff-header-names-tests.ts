@@ -40,6 +40,13 @@ describe('splitBinaryFiles', () => {
   });
 
   it.each([
+    ['Binary files /dev/null and b/x and y.png differ', ['/dev/null', 'b/x and y.png']],
+    ['Binary files a/x and y.png and /dev/null differ', ['a/x and y.png', '/dev/null']],
+  ])('should split %j with /dev/null as a name', (line, names) => {
+    expect(splitBinaryFiles(line, true, true)).toEqual(names);
+  });
+
+  it.each([
     ['Binary files /dev/null and b/x.png differ', true],
     ['Binary files a/x and b/x', true],
     ['Binary files a/x b/x differ', false],

@@ -614,7 +614,8 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
         currentFile.newName = unquoteFilename(values[1]);
       }
       currentFile.isRename = true;
-    } else if ((values = splitBinaryFiles(line, false))) {
+    } else if ((values = splitBinaryFiles(line, true, true) ?? splitBinaryFiles(line, false))) {
+      // Git prefixes both names or writes /dev/null, which tells a " and " in a name from the separator.
       currentFile.isBinary = true;
       currentFile.oldName = getFilename(values[0], config.srcPrefix);
       currentFile.newName = getFilename(values[1], config.dstPrefix);
