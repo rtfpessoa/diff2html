@@ -413,6 +413,22 @@ describe('DiffParser', () => {
       ['modified', 'a/bin and b', 'b/bin and b', 'bin and b', 'bin and b'],
       ['added', '/dev/null', 'b/new and b', '/dev/null', 'new and b'],
       ['deleted', 'a/new and b', '/dev/null', 'new and b', '/dev/null'],
+      [
+        'modified, in a directory ending in " and b",',
+        'a/x and b/y.png',
+        'b/x and b/y.png',
+        'x and b/y.png',
+        'x and b/y.png',
+      ],
+      [
+        'modified, with diff.mnemonicPrefix,',
+        'i/salt and c/p.bin',
+        'w/salt and c/p.bin',
+        'salt and c/p.bin',
+        'salt and c/p.bin',
+      ],
+      ['modified, with --no-prefix,', 'bin and b', 'bin and b', 'bin and b', 'bin and b'],
+      ['added, with --no-prefix,', '/dev/null', 'new and b.png', '/dev/null', 'new and b.png'],
     ])('should keep " and " inside the name of a %s binary file', (_, oldPath, newPath, oldName, newName) => {
       const diff = `diff --git a/x b/x\nindex 8fbd332..a548eec 100644\nBinary files ${oldPath} and ${newPath} differ\n`;
       const [file] = parse(diff);

@@ -71,13 +71,35 @@ function binaryFilesNames(line: string): string | null {
     : null;
 }
 
+/** Removes a git prefix such as `a/` from an unquoted name */
+function stripGitPrefix(name: string): string {
+  return name.length > 2 && 'abciow'.includes(name[0]) && name[1] === '/' ? name.slice(2) : name;
+}
+
+/** Splits unquoted git names where one side is `/dev/null`, or both sides are the same path, so ` and ` in it is kept */
+function splitGitBinaryNames(names: string): [string, string] | null {
+  const separator = ' and ';
+  const devNull = '/dev/null';
+  if (names.startsWith(devNull + separator)) return [devNull, names.slice(devNull.length + separator.length)];
+  if (names.endsWith(separator + devNull)) return [names.slice(0, -(separator.length + devNull.length)), devNull];
+
+  // Without a rename both sides name the same path, so the separator is exactly in the middle.
+  const middle = (names.length - separator.length) / 2;
+  if (!Number.isInteger(middle) || !names.startsWith(separator, middle)) return null;
+  const [oldName, newName] = [names.slice(0, middle), names.slice(middle + separator.length)];
+  return stripGitPrefix(oldName) === stripGitPrefix(newName) ? [oldName, newName] : null;
+}
+
 /**
  * The names of `Binary files <name> and <name> differ`, each quoted or with a git prefix when `prefixed`, or
  * `/dev/null` when `devNull`
  */
 export function splitBinaryFiles(line: string, prefixed: boolean, devNull = false): [string, string] | null {
   const names = binaryFilesNames(line);
-  return names === null ? null : splitNames(names, ' and ', { prefixed, devNull });
+  if (names === null) return null;
+  return (
+    (devNull && !names.includes('"') && splitGitBinaryNames(names)) || splitNames(names, ' and ', { prefixed, devNull })
+  );
 }
 
 /** For each position, the length of the longest common prefix of `text` and the text from that position */
