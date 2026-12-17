@@ -409,6 +409,77 @@ describe('DiffParser', () => {
       expect([file.oldName, file.newName, file.isBinary]).toEqual(['üni and foo.bin', 'üni and foo.bin', true]);
     });
 
+    it.each([
+      ['modified', 'a/bin and b', 'b/bin and b', 'bin and b', 'bin and b'],
+      ['added', '/dev/null', 'b/new and b', '/dev/null', 'new and b'],
+      ['deleted', 'a/new and b', '/dev/null', 'new and b', '/dev/null'],
+      [
+        'modified, in a directory ending in " and b",',
+        'a/x and b/y.png',
+        'b/x and b/y.png',
+        'x and b/y.png',
+        'x and b/y.png',
+      ],
+      [
+        'modified, with diff.mnemonicPrefix,',
+        'i/salt and c/p.bin',
+        'w/salt and c/p.bin',
+        'salt and c/p.bin',
+        'salt and c/p.bin',
+      ],
+      ['modified, with --no-prefix,', 'bin and b', 'bin and b', 'bin and b', 'bin and b'],
+      ['added, with --no-prefix,', '/dev/null', 'new and b.png', '/dev/null', 'new and b.png'],
+    ])('should keep " and " inside the name of a %s binary file', (_, oldPath, newPath, oldName, newName) => {
+      const diff = `diff --git a/x b/x\nindex 8fbd332..a548eec 100644\nBinary files ${oldPath} and ${newPath} differ\n`;
+      const [file] = parse(diff);
+      expect([file.oldName, file.newName, file.isBinary]).toEqual([oldName, newName, true]);
+    });
+
+    it.each([
+      ['--src-prefix=src/ --dst-prefix=dst/', 'src/', 'dst/'],
+      ['--src-prefix=old/ --dst-prefix=new-side/', 'old/', 'new-side/'],
+      ['--src-prefix=src/', 'src/', 'b/'],
+      ['--dst-prefix=dst/', 'a/', 'dst/'],
+    ])('should keep " and " inside a binary file name written with %s', (_, src, dst) => {
+      const diff =
+        `diff --git ${src}x and b/y.png ${dst}x and b/y.png\n` +
+        'index 05ae5f1..63eb72c 100644\n' +
+        `Binary files ${src}x and b/y.png and ${dst}x and b/y.png differ\n`;
+      const config = { srcPrefix: src, dstPrefix: dst };
+      const [file] = parse(diff, config);
+      expect([file.oldName, file.newName, file.isBinary]).toEqual(['x and b/y.png', 'x and b/y.png', true]);
+    });
+
+    it.each([
+      [
+        'renamed',
+        'diff --git a/old and b b/new and b\nsimilarity index 99%\nrename from old and b\nrename to new and b\n' +
+          'index 941867e..db67578 100644\nBinary files a/old and b and b/new and b differ\n',
+        ['old and b', 'new and b', '941867e', 'db67578'],
+      ],
+      [
+        'renamed, with --no-prefix,',
+        'diff --git old and b new and b\nsimilarity index 99%\nrename from old and b\nrename to new and b\n' +
+          'index 941867e..db67578 100644\nBinary files old and b and new and b differ\n',
+        ['old and b', 'new and b', '941867e', 'db67578'],
+      ],
+      [
+        'copied',
+        'diff --git a/x and b/y.png b/copy and b\nsimilarity index 97%\ncopy from x and b/y.png\ncopy to copy and b\n' +
+          'index 05ae5f1..69eafb0 100644\nBinary files a/x and b/y.png and b/copy and b differ\n',
+        ['x and b/y.png', 'copy and b', '05ae5f1', '69eafb0'],
+      ],
+    ])('should keep the names and checksums of a %s binary file', (_, diff, [oldName, newName, before, after]) => {
+      const [file] = parse(diff);
+      expect([file.oldName, file.newName, file.checksumBefore, file.checksumAfter]).toEqual([
+        oldName,
+        newName,
+        before,
+        after,
+      ]);
+      expect([file.isBinary, file.blocks.map(block => block.header)]).toEqual([true, ['Binary file']]);
+    });
+
     it('should parse diff with prefix', () => {
       const diff =
         'diff --git "\tbla with \ttab.scala" "\tbla with \ttab.scala"\n' +

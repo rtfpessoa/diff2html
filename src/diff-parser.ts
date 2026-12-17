@@ -1,4 +1,10 @@
-import { splitBinaryFiles, splitGitDiffStart, splitUnixBinaryFilenames, stripTimestamp } from './diff-header-names';
+import {
+  splitBinaryFiles,
+  splitGitBinaryFiles,
+  splitGitDiffStart,
+  splitUnixBinaryFilenames,
+  stripTimestamp,
+} from './diff-header-names';
 import { DiffFile, DiffBlock, DiffLine, LineType } from './types';
 
 export interface DiffParserConfig {
@@ -559,7 +565,13 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     if (
       currentFile &&
       (line.startsWith(hunkHeaderPrefix) ||
-        (currentFile.isGitDiff && currentFile.oldName && currentFile.newName && !currentBlock))
+        (currentFile.isGitDiff &&
+          currentFile.oldName &&
+          currentFile.newName &&
+          !currentBlock &&
+          // Rename and copy lines name the file before its index and binary lines, which still need parsing.
+          !currentFile.isRename &&
+          !currentFile.isCopy))
     ) {
       startBlock(line);
       return;
@@ -614,10 +626,13 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
         currentFile.newName = unquoteFilename(values[1]);
       }
       currentFile.isRename = true;
-    } else if ((values = splitBinaryFiles(line, false))) {
+    } else if ((values = splitGitBinaryFiles(line, config))) {
       currentFile.isBinary = true;
-      currentFile.oldName = getFilename(values[0], config.srcPrefix);
-      currentFile.newName = getFilename(values[1], config.dstPrefix);
+      // Rename and copy lines name each file alone, so they are exact where this line can be ambiguous.
+      if (!((currentFile.isRename || currentFile.isCopy) && currentFile.oldName && currentFile.newName)) {
+        currentFile.oldName = getFilename(values[0], config.srcPrefix);
+        currentFile.newName = getFilename(values[1], config.dstPrefix);
+      }
       startBlock('Binary file');
     } else if (line === 'Binary files differ') {
       // A combined diff of a binary file, such as one in a merge conflict, names no files here.
