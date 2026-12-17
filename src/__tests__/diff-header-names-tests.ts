@@ -127,6 +127,10 @@ describe('header lines in linear time', () => {
       'a git Binary files line that differs',
       `diff --git a/x b/x\nBinary files ${'a/b and '.repeat(25000)}b/c differ\n`,
     ],
+    [
+      'a renamed git Binary files line',
+      `diff --git a/x b/y\nrename from x\nrename to y\nBinary files ${'a/b and '.repeat(25000)}b/c differ\n`,
+    ],
     ['many rename lines', `diff --git a/x b/y\n${'rename from x\n'.repeat(150000)}`],
     ['a file name with a long run of spaces', `--- a${' '.repeat(200000)}x\n+++ b\n@@ -1 +1 @@\n-a\n+b\n`],
   ])('should parse %s in linear time', (_name, diff) => {
