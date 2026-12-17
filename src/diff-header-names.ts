@@ -71,34 +71,82 @@ function binaryFilesNames(line: string): string | null {
     : null;
 }
 
-/** Removes a git prefix such as `a/` from an unquoted name */
-function stripGitPrefix(name: string): string {
-  return name.length > 2 && 'abciow'.includes(name[0]) && name[1] === '/' ? name.slice(2) : name;
+const binarySeparator = ' and ';
+const devNull = '/dev/null';
+const gitPrefixLength = 2;
+
+/** The names of `Binary files <name> and <name> differ`, each quoted or with a git prefix when `prefixed` */
+export function splitBinaryFiles(line: string, prefixed: boolean): [string, string] | null {
+  const names = binaryFilesNames(line);
+  return names === null ? null : splitNames(names, binarySeparator, { prefixed });
 }
 
-/** Splits unquoted git names where one side is `/dev/null`, or both sides are the same path, so ` and ` in it is kept */
-function splitGitBinaryNames(names: string): [string, string] | null {
-  const separator = ' and ';
-  const devNull = '/dev/null';
-  if (names.startsWith(devNull + separator)) return [devNull, names.slice(devNull.length + separator.length)];
-  if (names.endsWith(separator + devNull)) return [names.slice(0, -(separator.length + devNull.length)), devNull];
+/** The prefixes a git diff was written with when not git's own, as `--src-prefix` and `--dst-prefix` set them */
+export interface GitPrefixes {
+  srcPrefix?: string;
+  dstPrefix?: string;
+}
 
-  // Without a rename both sides name the same path, so the separator is exactly in the middle.
-  const middle = (names.length - separator.length) / 2;
-  if (!Number.isInteger(middle) || !names.startsWith(separator, middle)) return null;
-  const [oldName, newName] = [names.slice(0, middle), names.slice(middle + separator.length)];
+function isGitPrefix(text: string, at: number): boolean {
+  return 'abciow'.includes(text[at]) && text[at + 1] === '/';
+}
+
+/** Removes a git prefix such as `a/` from an unquoted name */
+function stripGitPrefix(name: string): string {
+  return name.length > gitPrefixLength && isGitPrefix(name, 0) ? name.slice(gitPrefixLength) : name;
+}
+
+function hasPrefix(text: string, at: number, prefix: string | undefined): boolean {
+  return prefix ? text.startsWith(prefix, at) : isGitPrefix(text, at);
+}
+
+/** Splits `<src><path> and <dst><path>`, each prefix the configured one or, when not configured, a git prefix */
+function splitConfiguredPrefixes(names: string, { srcPrefix, dstPrefix }: GitPrefixes): [string, string] | null {
+  if (!srcPrefix && !dstPrefix) return null;
+  const srcLength = srcPrefix ? srcPrefix.length : gitPrefixLength;
+  const dstLength = dstPrefix ? dstPrefix.length : gitPrefixLength;
+  const pathLength = (names.length - binarySeparator.length - srcLength - dstLength) / 2;
+  if (!Number.isInteger(pathLength) || pathLength <= 0) return null;
+
+  const separatorAt = srcLength + pathLength;
+  const dstAt = separatorAt + binarySeparator.length;
+  if (!hasPrefix(names, 0, srcPrefix) || !names.startsWith(binarySeparator, separatorAt)) return null;
+  if (!hasPrefix(names, dstAt, dstPrefix)) return null;
+  if (names.slice(srcLength, separatorAt) !== names.slice(dstAt + dstLength)) return null;
+  return [names.slice(0, separatorAt), names.slice(dstAt)];
+}
+
+/** Splits names around the only separator that leaves the same path on both sides, when both prefixes are as long */
+function splitSamePath(names: string): [string, string] | null {
+  const middle = (names.length - binarySeparator.length) / 2;
+  if (!Number.isInteger(middle) || !names.startsWith(binarySeparator, middle)) return null;
+  const [oldName, newName] = [names.slice(0, middle), names.slice(middle + binarySeparator.length)];
   return stripGitPrefix(oldName) === stripGitPrefix(newName) ? [oldName, newName] : null;
 }
 
+/** Splits unquoted git names where one side is `/dev/null`, or both sides are the same path, so ` and ` in it is kept */
+function splitGitBinaryNames(names: string, prefixes: GitPrefixes): [string, string] | null {
+  if (names.startsWith(devNull + binarySeparator)) {
+    return [devNull, names.slice(devNull.length + binarySeparator.length)];
+  }
+  if (names.endsWith(binarySeparator + devNull)) {
+    return [names.slice(0, -(binarySeparator.length + devNull.length)), devNull];
+  }
+  return splitConfiguredPrefixes(names, prefixes) ?? splitSamePath(names);
+}
+
 /**
- * The names of `Binary files <name> and <name> differ`, each quoted or with a git prefix when `prefixed`, or
- * `/dev/null` when `devNull`
+ * The names of a git `Binary files <name> and <name> differ` line. Git writes `/dev/null` at one end or the same path
+ * on both sides, which tells a ` and ` in a name from the separator; other lines split as `splitBinaryFiles` does.
  */
-export function splitBinaryFiles(line: string, prefixed: boolean, devNull = false): [string, string] | null {
+export function splitGitBinaryFiles(line: string, prefixes: GitPrefixes): [string, string] | null {
   const names = binaryFilesNames(line);
   if (names === null) return null;
+  const gitNames = names.includes('"') ? null : splitGitBinaryNames(names, prefixes);
   return (
-    (devNull && !names.includes('"') && splitGitBinaryNames(names)) || splitNames(names, ' and ', { prefixed, devNull })
+    gitNames ??
+    splitNames(names, binarySeparator, { prefixed: true, devNull: true }) ??
+    splitNames(names, binarySeparator, { prefixed: false, devNull: true })
   );
 }
 

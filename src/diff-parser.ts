@@ -1,4 +1,10 @@
-import { splitBinaryFiles, splitGitDiffStart, splitUnixBinaryFilenames, stripTimestamp } from './diff-header-names';
+import {
+  splitBinaryFiles,
+  splitGitBinaryFiles,
+  splitGitDiffStart,
+  splitUnixBinaryFilenames,
+  stripTimestamp,
+} from './diff-header-names';
 import { DiffFile, DiffBlock, DiffLine, LineType } from './types';
 
 export interface DiffParserConfig {
@@ -614,8 +620,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
         currentFile.newName = unquoteFilename(values[1]);
       }
       currentFile.isRename = true;
-    } else if ((values = splitBinaryFiles(line, true, true) ?? splitBinaryFiles(line, false, true))) {
-      // Git writes /dev/null at one end or the same path on both sides, which tells a " and " in a name from the separator.
+    } else if ((values = splitGitBinaryFiles(line, config))) {
       currentFile.isBinary = true;
       currentFile.oldName = getFilename(values[0], config.srcPrefix);
       currentFile.newName = getFilename(values[1], config.dstPrefix);

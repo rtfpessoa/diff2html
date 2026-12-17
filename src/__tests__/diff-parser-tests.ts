@@ -435,6 +435,21 @@ describe('DiffParser', () => {
       expect([file.oldName, file.newName, file.isBinary]).toEqual([oldName, newName, true]);
     });
 
+    it.each([
+      ['--src-prefix=src/ --dst-prefix=dst/', 'src/', 'dst/'],
+      ['--src-prefix=old/ --dst-prefix=new-side/', 'old/', 'new-side/'],
+      ['--src-prefix=src/', 'src/', 'b/'],
+      ['--dst-prefix=dst/', 'a/', 'dst/'],
+    ])('should keep " and " inside a binary file name written with %s', (_, src, dst) => {
+      const diff =
+        `diff --git ${src}x and b/y.png ${dst}x and b/y.png\n` +
+        'index 05ae5f1..63eb72c 100644\n' +
+        `Binary files ${src}x and b/y.png and ${dst}x and b/y.png differ\n`;
+      const config = { srcPrefix: src, dstPrefix: dst };
+      const [file] = parse(diff, config);
+      expect([file.oldName, file.newName, file.isBinary]).toEqual(['x and b/y.png', 'x and b/y.png', true]);
+    });
+
     it('should parse diff with prefix', () => {
       const diff =
         'diff --git "\tbla with \ttab.scala" "\tbla with \ttab.scala"\n' +

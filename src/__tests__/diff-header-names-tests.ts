@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from '../diff-parser';
-import { splitBinaryFiles, splitGitDiffStart, splitUnixBinaryFilenames, stripTimestamp } from '../diff-header-names';
+import {
+  splitBinaryFiles,
+  splitGitBinaryFiles,
+  splitGitDiffStart,
+  splitUnixBinaryFilenames,
+  stripTimestamp,
+} from '../diff-header-names';
 
 describe('splitGitDiffStart', () => {
   it.each([
@@ -43,7 +49,32 @@ describe('splitBinaryFiles', () => {
     ['Binary files /dev/null and b/x and y.png differ', ['/dev/null', 'b/x and y.png']],
     ['Binary files a/x and y.png and /dev/null differ', ['a/x and y.png', '/dev/null']],
   ])('should split %j with /dev/null as a name', (line, names) => {
-    expect(splitBinaryFiles(line, true, true)).toEqual(names);
+    expect(splitGitBinaryFiles(line, {})).toEqual(names);
+  });
+});
+
+describe('splitGitBinaryFiles', () => {
+  it.each([
+    [
+      'Binary files src/x and y and dst/x and y differ',
+      { srcPrefix: 'src/', dstPrefix: 'dst/' },
+      ['src/x and y', 'dst/x and y'],
+    ],
+    [
+      'Binary files old/x and y and new-side/x and y differ',
+      { srcPrefix: 'old/', dstPrefix: 'new-side/' },
+      ['old/x and y', 'new-side/x and y'],
+    ],
+    ['Binary files src/x and y and b/x and y differ', { srcPrefix: 'src/' }, ['src/x and y', 'b/x and y']],
+    ['Binary files a/x and y and dst/x and y differ', { dstPrefix: 'dst/' }, ['a/x and y', 'dst/x and y']],
+    [
+      'Binary files a/x and y and b/x and y differ',
+      { srcPrefix: 'src/', dstPrefix: 'dst/' },
+      ['a/x and y', 'b/x and y'],
+    ],
+    ['Binary files src/x and y and dst/x and y differ', {}, ['src/x and y and dst/x', 'y']],
+  ])('should split %j with prefixes %j', (line, prefixes, names) => {
+    expect(splitGitBinaryFiles(line, prefixes)).toEqual(names);
   });
 
   it.each([
@@ -92,11 +123,22 @@ describe('header lines in linear time', () => {
     ['a Binary files line outside git', `Binary files ${'a/b and '.repeat(25000)}"\n`],
     ['a Binary files line inside git', `diff --git a/x b/x\nBinary files ${'a and '.repeat(35000)}\n`],
     ['a diff -r Binary files line', `Binary files ${'x and '.repeat(35000)}x differ\n`],
+    [
+      'a git Binary files line that differs',
+      `diff --git a/x b/x\nBinary files ${'a/b and '.repeat(25000)}b/c differ\n`,
+    ],
     ['many rename lines', `diff --git a/x b/y\n${'rename from x\n'.repeat(150000)}`],
     ['a file name with a long run of spaces', `--- a${' '.repeat(200000)}x\n+++ b\n@@ -1 +1 @@\n-a\n+b\n`],
   ])('should parse %s in linear time', (_name, diff) => {
     const start = Date.now();
     parse(diff);
+    expect(Date.now() - start).toBeLessThan(1000);
+  });
+
+  it('should parse a git Binary files line with configured prefixes in linear time', () => {
+    const diff = `diff --git a/x b/x\nBinary files src/${'a and '.repeat(35000)}dst/a differ\n`;
+    const start = Date.now();
+    parse(diff, { srcPrefix: 'src/', dstPrefix: 'new-side/' });
     expect(Date.now() - start).toBeLessThan(1000);
   });
 });
