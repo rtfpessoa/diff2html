@@ -180,7 +180,6 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
   let currentFile: DiffFile | null = null;
   let currentBlock: DiffBlock | null = null;
   let oldLine: number | null = null;
-  let oldLine2: number | null = null; // Used for combined diff
   let newLine: number | null = null;
   // lines left in the current hunk, from its header (null when unknown)
   let oldLinesLeft: number | null = null;
@@ -273,6 +272,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     saveBlock();
 
     let values;
+    let oldLine2: number | null = null; // Used for combined diff
 
     /**
      * From Range:

@@ -1316,6 +1316,34 @@ describe('DiffParser', () => {
       expect([result[0].checksumBefore, result[0].checksumAfter]).toEqual(['258cd57', 'f396ab0']);
     });
 
+    it('should not carry the second parent start line into an ordinary hunk after a combined diff', () => {
+      const diff =
+        'diff --cc note\n' +
+        'index 02dc020,9550552..07eb45e\n' +
+        '--- a/note\n' +
+        '+++ b/note\n' +
+        '@@@ -9,1 -9,1 +9,1 @@@\n' +
+        '- left\n' +
+        ' -right\n' +
+        '++both\n' +
+        'diff --git a/page b/page\n' +
+        '--- a/page\n' +
+        '+++ b/page\n' +
+        '@@ -4 +4 @@\n' +
+        '-old\n' +
+        '+new\n';
+      const result = parse(diff);
+      expect(
+        result.map(file => [
+          file.isCombined,
+          file.blocks.map(block => [block.oldStartLine, block.oldStartLine2, block.newStartLine]),
+        ]),
+      ).toEqual([
+        [true, [[9, 9, 9]]],
+        [false, [[4, null, 4]]],
+      ]);
+    });
+
     it('should list a binary file of a diff --cc', () => {
       // `git diff` during a merge with a conflicted binary file.
       const diff =
