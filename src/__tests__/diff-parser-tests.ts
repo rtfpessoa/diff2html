@@ -1343,6 +1343,54 @@ describe('DiffParser', () => {
       ]);
     });
 
+    // `git show --format=` of a merge where both parents changed the same lines, the side parent 3 lines lower.
+    const combinedDiff =
+      'diff --cc note.txt\n' +
+      'index 65a8b33,7c3daca..176b97c\n' +
+      '--- a/note.txt\n' +
+      '+++ b/note.txt\n' +
+      '@@@ -6,7 -9,7 +9,7 @@@ line \n' +
+      '  line 6\n' +
+      '  line 7\n' +
+      '  line 8\n' +
+      '- line 9 main\n' +
+      ' -line 9 side\n' +
+      '++line 9 both\n' +
+      '  line 10\n' +
+      '  line 11\n' +
+      '  line 12\n' +
+      '@@@ -18,7 -21,7 +21,7 @@@ line 1\n' +
+      '  line 18\n' +
+      '  line 19\n' +
+      '  line 20\n' +
+      '- line 21 main\n' +
+      ' -line 21 side\n' +
+      '++line 21 both\n' +
+      '  line 22\n' +
+      '  line 23\n' +
+      '  line 24\n';
+
+    it.each([
+      [
+        'an ordinary file',
+        'diff --git a/page.txt b/page.txt\nindex bf1a1fd..de6ee05 100644\n--- a/page.txt\n+++ b/page.txt\n' +
+          '@@ -1 +1,2 @@\n top\n+new\n',
+        [['@@ -1 +1,2 @@', null]],
+      ],
+      [
+        'a binary file',
+        'diff --git a/logo.png b/logo.png\nindex 737c229..eef239c 100644\nBinary files a/logo.png and b/logo.png differ\n',
+        [['Binary file', null]],
+      ],
+    ])('should not give %s the second parent line of an earlier combined diff', (_, nextDiff, nextBlocks) => {
+      const [combined, next] = parse(combinedDiff + nextDiff);
+      expect(combined.blocks.map(block => [block.header, block.oldStartLine, block.oldStartLine2])).toEqual([
+        ['@@@ -6,7 -9,7 +9,7 @@@ line ', 6, 9],
+        ['@@@ -18,7 -21,7 +21,7 @@@ line 1', 18, 21],
+      ]);
+      expect(next.blocks.map(block => [block.header, block.oldStartLine2])).toEqual(nextBlocks);
+    });
+
     it('should parse the parent and result modes and hashes of a combined diff', () => {
       const diff =
         'diff --combined f\n' +
