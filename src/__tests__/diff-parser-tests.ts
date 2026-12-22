@@ -3173,6 +3173,36 @@ describe('DiffParser', () => {
         expect(file.blocks[0].lines.map(l => l.content)).toEqual([' a', '-x', '+y']);
       });
 
+      // The hunk is 2 lines long on each side, but its header says 9.
+      const wrongCounts = '@@ -1,9 +1,9 @@\n a\n-x\n+y\n';
+
+      it.each([
+        [
+          'a git file',
+          'diff --git a/a b/a\n--- a/a\n+++ b/a\n',
+          '\n\ndiff --git a/b b/b\n--- a/b\n+++ b/b\n@@ -1 +1 @@\n-c\n+d\n',
+        ],
+        ['a unified file', '--- a\n+++ a\n', '\n\n--- b\n+++ b\n@@ -1 +1 @@\n-c\n+d\n'],
+        ['a hunk', '--- a\n+++ a\n', '\n\n@@ -20 +20 @@\n-c\n+d\n'],
+        ['the end of the diff', '--- a\n+++ a\n', '\n\n\n'],
+      ])('should not add empty lines before %s when the hunk header counts too many lines', (_, header, rest) => {
+        const [file] = parse(header + wrongCounts + rest);
+        expect(file.blocks[0].lines.map(l => l.content)).toEqual([' a', '-x', '+y']);
+      });
+
+      it('should keep empty lines between hunk lines when the hunk header counts too many lines', () => {
+        const [file] = parse('--- a\n+++ a\n' + wrongCounts + '\n\n-- c\n\n d\n');
+        expect(file.blocks[0].lines.map(l => l.content)).toEqual([' a', '-x', '+y', ' ', ' ', '-- c', ' ', ' d']);
+      });
+
+      it('should keep empty lines that end a hunk before another file', () => {
+        const diff = '--- a\n+++ a\n@@ -1,4 +1,4 @@\n a\n-x\n+y\n\n\n--- b\n+++ b\n@@ -1 +1 @@\n-c\n+d\n';
+        expect(parse(diff).map(f => f.blocks[0].lines.map(l => l.content))).toEqual([
+          [' a', '-x', '+y', ' ', ' '],
+          ['-c', '+d'],
+        ]);
+      });
+
       it('should not add empty lines after a complete hunk', () => {
         const unifiedDiff = '--- a\n+++ b\n@@ -1,2 +1,2 @@\n-x\n+y\n\n\n\n--- c\n+++ d\n@@ -1 +1 @@\n-x\n+y\n\n';
         expect(parse(unifiedDiff).map(f => f.blocks[0].lines.map(l => l.content))).toEqual([

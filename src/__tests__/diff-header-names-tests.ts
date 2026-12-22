@@ -133,6 +133,8 @@ describe('header lines in linear time', () => {
     ],
     ['many rename lines', `diff --git a/x b/y\n${'rename from x\n'.repeat(150000)}`],
     ['a file name with a long run of spaces', `--- a${' '.repeat(200000)}x\n+++ b\n@@ -1 +1 @@\n-a\n+b\n`],
+    ['many blank context lines', `--- a\n+++ b\n@@ -1,150001 +1,150001 @@\n${'\n'.repeat(150000)} a\n`],
+    ['many empty lines after a hunk', `--- a\n+++ b\n@@ -1,200000 +1,200000 @@\n a\n${'\n'.repeat(150000)}`],
   ])('should parse %s in linear time', (_name, diff) => {
     const start = Date.now();
     parse(diff);

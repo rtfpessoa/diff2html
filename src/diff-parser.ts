@@ -400,6 +400,42 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     return found;
   }
 
+  // Index after the last run of empty lines that was read, so each run is read once.
+  let emptyLinesEnd = 0;
+
+  /*
+   * Checks if an empty line is a blank context line: `diff --suppress-blank-empty` and git's `diff.suppressBlankEmpty`
+   * write those without their prefix.
+   *
+   * The hunk header can count too many lines, so having lines left is not enough: the empty lines must also complete
+   * the hunk, or come before another line of it.
+   */
+  function isBlankContextLine(lineIdx: number): boolean {
+    if (newLinesLeft === null || newLinesLeft <= 0 || oldLinesLeft === 0) return false;
+
+    if (emptyLinesEnd <= lineIdx) {
+      emptyLinesEnd = lineIdx + 1;
+      while (diffLines[emptyLinesEnd] === '') emptyLinesEnd++;
+    }
+
+    // The text after the last line break is not a line.
+    const emptyLines = Math.min(emptyLinesEnd, diffLines.length - 1) - lineIdx;
+    const sidesEndTogether = oldLinesLeft === null || oldLinesLeft === newLinesLeft;
+    return (sidesEndTogether && emptyLines >= newLinesLeft) || isHunkLine(emptyLinesEnd);
+  }
+
+  function isHunkLine(lineIdx: number): boolean {
+    if (lineIdx >= diffLines.length || !startsWithAny(diffLines[lineIdx], [' ', '+', '-', '\\ '])) return false;
+
+    const startsUnifiedFile =
+      !currentFile?.isGitDiff &&
+      lineIdx + 2 < diffLines.length &&
+      diffLines[lineIdx].startsWith(oldFileNameHeader) &&
+      diffLines[lineIdx + 1].startsWith(newFileNameHeader) &&
+      diffLines[lineIdx + 2].startsWith(hunkHeaderPrefix);
+    return !startsUnifiedFile;
+  }
+
   diffLines.forEach((line, lineIndex) => {
     if (isFormatPatch && formatPatchEnvelope.test(line)) {
       saveBlock();
@@ -430,16 +466,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
       return;
     }
 
-    // `diff --suppress-blank-empty` and git's `diff.suppressBlankEmpty` write a blank context line without its prefix, so
-    // an empty line is content while the hunk has lines left. The text after the last line break is not a line.
-    if (
-      !line &&
-      lineIndex < diffLines.length - 1 &&
-      currentBlock &&
-      oldLinesLeft !== 0 &&
-      newLinesLeft !== null &&
-      newLinesLeft > 0
-    ) {
+    if (!line && currentBlock && isBlankContextLine(lineIndex)) {
       createLine((currentFile?.isCombined ? '  ' : ' ') + rawLines[lineIndex]);
       return;
     }
