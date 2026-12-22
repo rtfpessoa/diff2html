@@ -57,10 +57,19 @@ function splitNames(names: string, separator: string, pattern: NamePattern): [st
   return null;
 }
 
-/** The names of `diff --git <name> <name>`, each quoted or with a git prefix */
-export function splitGitDiffStart(line: string): [string, string] | null {
+/**
+ * The names of `diff --git <name> <name>`. Git writes the same path on both sides, except for a rename, a copy or
+ * `--no-index`, which tells a space in a name from the separator; other lines split into names that are quoted or have a
+ * git prefix.
+ */
+export function splitGitDiffStart(line: string, prefixes: GitPrefixes = {}): [string, string] | null {
   const start = 'diff --git ';
-  return line.startsWith(start) ? splitNames(line.slice(start.length), ' ', { prefixed: true }) : null;
+  if (!line.startsWith(start)) return null;
+  const names = line.slice(start.length);
+  const samePath = names.includes('"')
+    ? null
+    : (splitConfiguredPrefixes(names, ' ', prefixes) ?? splitSamePath(names, ' '));
+  return samePath ?? splitNames(names, ' ', { prefixed: true });
 }
 
 function binaryFilesNames(line: string): string | null {
@@ -100,27 +109,31 @@ function hasPrefix(text: string, at: number, prefix: string | undefined): boolea
   return prefix ? text.startsWith(prefix, at) : isGitPrefix(text, at);
 }
 
-/** Splits `<src><path> and <dst><path>`, each prefix the configured one or, when not configured, a git prefix */
-function splitConfiguredPrefixes(names: string, { srcPrefix, dstPrefix }: GitPrefixes): [string, string] | null {
+/** Splits `<src><path><separator><dst><path>`, each prefix the configured one or, when not configured, a git prefix */
+function splitConfiguredPrefixes(
+  names: string,
+  separator: string,
+  { srcPrefix, dstPrefix }: GitPrefixes,
+): [string, string] | null {
   if (!srcPrefix && !dstPrefix) return null;
   const srcLength = srcPrefix ? srcPrefix.length : gitPrefixLength;
   const dstLength = dstPrefix ? dstPrefix.length : gitPrefixLength;
-  const pathLength = (names.length - binarySeparator.length - srcLength - dstLength) / 2;
+  const pathLength = (names.length - separator.length - srcLength - dstLength) / 2;
   if (!Number.isInteger(pathLength) || pathLength <= 0) return null;
 
   const separatorAt = srcLength + pathLength;
-  const dstAt = separatorAt + binarySeparator.length;
-  if (!hasPrefix(names, 0, srcPrefix) || !names.startsWith(binarySeparator, separatorAt)) return null;
+  const dstAt = separatorAt + separator.length;
+  if (!hasPrefix(names, 0, srcPrefix) || !names.startsWith(separator, separatorAt)) return null;
   if (!hasPrefix(names, dstAt, dstPrefix)) return null;
   if (names.slice(srcLength, separatorAt) !== names.slice(dstAt + dstLength)) return null;
   return [names.slice(0, separatorAt), names.slice(dstAt)];
 }
 
 /** Splits names around the only separator that leaves the same path on both sides, when both prefixes are as long */
-function splitSamePath(names: string): [string, string] | null {
-  const middle = (names.length - binarySeparator.length) / 2;
-  if (!Number.isInteger(middle) || !names.startsWith(binarySeparator, middle)) return null;
-  const [oldName, newName] = [names.slice(0, middle), names.slice(middle + binarySeparator.length)];
+function splitSamePath(names: string, separator: string): [string, string] | null {
+  const middle = (names.length - separator.length) / 2;
+  if (!Number.isInteger(middle) || !names.startsWith(separator, middle)) return null;
+  const [oldName, newName] = [names.slice(0, middle), names.slice(middle + separator.length)];
   return stripGitPrefix(oldName) === stripGitPrefix(newName) ? [oldName, newName] : null;
 }
 
@@ -132,7 +145,7 @@ function splitGitBinaryNames(names: string, prefixes: GitPrefixes): [string, str
   if (names.endsWith(binarySeparator + devNull)) {
     return [names.slice(0, -(binarySeparator.length + devNull.length)), devNull];
   }
-  return splitConfiguredPrefixes(names, prefixes) ?? splitSamePath(names);
+  return splitConfiguredPrefixes(names, binarySeparator, prefixes) ?? splitSamePath(names, binarySeparator);
 }
 
 /**
