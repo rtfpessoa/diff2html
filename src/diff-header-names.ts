@@ -66,9 +66,7 @@ export function splitGitDiffStart(line: string, prefixes: GitPrefixes = {}): [st
   const start = 'diff --git ';
   if (!line.startsWith(start)) return null;
   const names = line.slice(start.length);
-  const samePath = names.includes('"')
-    ? null
-    : (splitConfiguredPrefixes(names, ' ', prefixes) ?? splitSamePath(names, ' '));
+  const samePath = names.includes('"') ? null : splitSamePath(names, ' ', prefixes);
   return samePath ?? splitNames(names, ' ', { prefixed: true });
 }
 
@@ -100,41 +98,47 @@ function isGitPrefix(text: string, at: number): boolean {
   return 'abciow'.includes(text[at]) && text[at + 1] === '/';
 }
 
-/** Removes a git prefix such as `a/` from an unquoted name */
-function stripGitPrefix(name: string): string {
-  return name.length > gitPrefixLength && isGitPrefix(name, 0) ? name.slice(gitPrefixLength) : name;
+/** A prefix a name can have: a given one, `null` for one of git's own such as `a/`, or `''` for none */
+type Prefix = string | null;
+
+/** The prefixes to look for on one side. The diff may not match the configured one, so git's own and none also count. */
+function possiblePrefixes(configured: string | undefined): Prefix[] {
+  return configured ? [configured, null, ''] : [null, ''];
 }
 
-function hasPrefix(text: string, at: number, prefix: string | undefined): boolean {
-  return prefix ? text.startsWith(prefix, at) : isGitPrefix(text, at);
+function hasPrefix(text: string, at: number, prefix: Prefix): boolean {
+  return prefix === null ? isGitPrefix(text, at) : text.startsWith(prefix, at);
 }
 
-/** Splits `<src><path><separator><dst><path>`, each prefix the configured one or, when not configured, a git prefix */
-function splitConfiguredPrefixes(
-  names: string,
-  separator: string,
-  { srcPrefix, dstPrefix }: GitPrefixes,
-): [string, string] | null {
-  if (!srcPrefix && !dstPrefix) return null;
-  const srcLength = srcPrefix ? srcPrefix.length : gitPrefixLength;
-  const dstLength = dstPrefix ? dstPrefix.length : gitPrefixLength;
+/** Splits `<src><path><separator><dst><path>`, where the path is the same on both sides */
+function splitPrefixedPath(names: string, separator: string, src: Prefix, dst: Prefix): [string, string] | null {
+  const srcLength = src?.length ?? gitPrefixLength;
+  const dstLength = dst?.length ?? gitPrefixLength;
   const pathLength = (names.length - separator.length - srcLength - dstLength) / 2;
   if (!Number.isInteger(pathLength) || pathLength <= 0) return null;
 
   const separatorAt = srcLength + pathLength;
   const dstAt = separatorAt + separator.length;
-  if (!hasPrefix(names, 0, srcPrefix) || !names.startsWith(separator, separatorAt)) return null;
-  if (!hasPrefix(names, dstAt, dstPrefix)) return null;
+  if (!hasPrefix(names, 0, src) || !names.startsWith(separator, separatorAt) || !hasPrefix(names, dstAt, dst)) {
+    return null;
+  }
   if (names.slice(srcLength, separatorAt) !== names.slice(dstAt + dstLength)) return null;
   return [names.slice(0, separatorAt), names.slice(dstAt)];
 }
 
-/** Splits names around the only separator that leaves the same path on both sides, when both prefixes are as long */
-function splitSamePath(names: string, separator: string): [string, string] | null {
-  const middle = (names.length - separator.length) / 2;
-  if (!Number.isInteger(middle) || !names.startsWith(separator, middle)) return null;
-  const [oldName, newName] = [names.slice(0, middle), names.slice(middle + separator.length)];
-  return stripGitPrefix(oldName) === stripGitPrefix(newName) ? [oldName, newName] : null;
+/** Splits names around the separator that leaves the same path on both sides, whatever prefix each side has */
+function splitSamePath(
+  names: string,
+  separator: string,
+  { srcPrefix, dstPrefix }: GitPrefixes,
+): [string, string] | null {
+  for (const src of possiblePrefixes(srcPrefix)) {
+    for (const dst of possiblePrefixes(dstPrefix)) {
+      const split = splitPrefixedPath(names, separator, src, dst);
+      if (split !== null) return split;
+    }
+  }
+  return null;
 }
 
 /** Splits unquoted git names where one side is `/dev/null`, or both sides are the same path, so ` and ` in it is kept */
@@ -145,7 +149,7 @@ function splitGitBinaryNames(names: string, prefixes: GitPrefixes): [string, str
   if (names.endsWith(binarySeparator + devNull)) {
     return [names.slice(0, -(binarySeparator.length + devNull.length)), devNull];
   }
-  return splitConfiguredPrefixes(names, binarySeparator, prefixes) ?? splitSamePath(names, binarySeparator);
+  return splitSamePath(names, binarySeparator, prefixes);
 }
 
 /**

@@ -93,7 +93,11 @@ it.each([
   { args: ['--src-prefix=a/', '--dst-prefix=b/'], config: {} },
   { args: ['--no-prefix'], config: {} },
   { args: ['--src-prefix=old/', '--dst-prefix=new/'], config: { srcPrefix: 'old/', dstPrefix: 'new/' } },
-])('keeps files without hunks from git diff $args', ({ args, config }) => {
+  { args: ['--src-prefix=a/repo/', '--dst-prefix=b/repo/'], config: { srcPrefix: 'a/repo/', dstPrefix: 'b/repo/' } },
+  { args: ['--src-prefix=old/', '--dst-prefix='], config: { srcPrefix: 'old/', dstPrefix: '' } },
+  { args: ['--src-prefix=', '--dst-prefix=new/'], config: { srcPrefix: '', dstPrefix: 'new/' } },
+  { args: ['--src-prefix=a/', '--dst-prefix='], config: {} },
+])('names files from git diff $args', ({ args, config }) => {
   const cwd = mkdtempSync(join(tmpdir(), 'diff2html-git-'));
   const git = (...gitArgs: string[]) => execFileSync('git', gitArgs, { cwd, encoding: 'utf8' });
 
@@ -102,18 +106,21 @@ it.each([
     mkdirSync(join(cwd, 'x b'));
     writeFileSync(join(cwd, 'x b/run me.sh'), 'echo\n');
     writeFileSync(join(cwd, 'my x.bin'), '\0old');
+    writeFileSync(join(cwd, 'edited.txt'), 'old\n');
     git('add', '--all');
     const base = git('write-tree').trim();
 
     git('update-index', '--chmod=+x', 'x b/run me.sh');
     writeFileSync(join(cwd, 'empty.txt'), '');
     writeFileSync(join(cwd, 'my x.bin'), '\0new');
-    git('add', 'empty.txt', 'my x.bin');
+    writeFileSync(join(cwd, 'edited.txt'), 'new\n');
+    git('add', 'empty.txt', 'my x.bin', 'edited.txt');
 
     const diff = git('diff', '--cached', '--binary', '--no-color', '--no-ext-diff', ...args, base);
     expect(
       parse(diff, config).map(({ oldName, newName, isNew, newMode }) => ({ oldName, newName, isNew, newMode })),
     ).toEqual([
+      { oldName: 'edited.txt', newName: 'edited.txt', isNew: undefined, newMode: undefined },
       { oldName: 'empty.txt', newName: 'empty.txt', isNew: true, newMode: undefined },
       { oldName: 'my x.bin', newName: 'my x.bin', isNew: undefined, newMode: undefined },
       { oldName: 'x b/run me.sh', newName: 'x b/run me.sh', isNew: undefined, newMode: '100755' },
