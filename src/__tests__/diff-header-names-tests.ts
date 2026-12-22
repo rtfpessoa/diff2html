@@ -32,6 +32,9 @@ describe('splitGitDiffStart', () => {
     'diff --git "a/x""b/x"',
     'diff --combined a/x b/x',
     'diff --git x"y x"y',
+    'diff --git z/x b/x',
+    'diff --git a/x z/x',
+    'diff --git a/x_b/x',
   ])('should not split %j', line => {
     expect(splitGitDiffStart(line)).toBeNull();
   });
@@ -41,6 +44,12 @@ describe('splitGitDiffStart', () => {
     ['diff --git old/my file my file', { srcPrefix: 'old/', dstPrefix: '' }, ['old/my file', 'my file']],
     ['diff --git my file new/my file', { dstPrefix: 'new/' }, ['my file', 'new/my file']],
     ['diff --git a/my file my file', {}, ['a/my file', 'my file']],
+    ['diff --git my file my file', { srcPrefix: 'old/', dstPrefix: 'new/' }, ['my file', 'my file']],
+    [
+      'diff --git a/x b/run.sh b/x b/run.sh',
+      { srcPrefix: 'old/', dstPrefix: 'new/' },
+      ['a/x b/run.sh', 'b/x b/run.sh'],
+    ],
     ['diff --git my file b/my file', {}, ['my file', 'b/my file']],
   ])('should split %j with prefixes %j', (line, prefixes, names) => {
     expect(splitGitDiffStart(line, prefixes)).toEqual(names);

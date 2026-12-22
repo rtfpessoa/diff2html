@@ -126,7 +126,7 @@ function splitPrefixedPath(names: string, separator: string, src: Prefix, dst: P
   return [names.slice(0, separatorAt), names.slice(dstAt)];
 }
 
-/** Splits names around the separator that leaves the same path on both sides, whatever prefix each side has */
+/** Splits names around the separator that leaves the same path on both sides, after a possible prefix on each */
 function splitSamePath(
   names: string,
   separator: string,
