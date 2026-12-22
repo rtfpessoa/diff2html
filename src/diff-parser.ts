@@ -489,7 +489,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
       startFile();
 
       // diff --git a/blocked_delta_results.png b/blocked_delta_results.png
-      if ((values = splitGitDiffStart(line))) {
+      if ((values = splitGitDiffStart(line, config))) {
         possibleOldName = getFilename(values[0], config.srcPrefix);
         possibleNewName = getFilename(values[1], config.dstPrefix);
       } else if ((values = combinedDiffStart.exec(line))) {

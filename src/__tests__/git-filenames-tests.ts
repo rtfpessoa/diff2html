@@ -88,3 +88,32 @@ it.each(['rename', 'copy'])('uses Git %s metadata when only the next file has a 
     rmSync(cwd, { force: true, recursive: true });
   }
 });
+
+it.each([
+  { args: ['--no-prefix'], config: {} },
+  { args: ['--src-prefix=old/', '--dst-prefix=new/'], config: { srcPrefix: 'old/', dstPrefix: 'new/' } },
+])('keeps files without hunks from git diff $args', ({ args, config }) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'diff2html-git-'));
+  const git = (...gitArgs: string[]) => execFileSync('git', gitArgs, { cwd, encoding: 'utf8' });
+
+  try {
+    git('init', '--quiet');
+    writeFileSync(join(cwd, 'run me.sh'), 'echo\n');
+    git('add', '--all');
+    const base = git('write-tree').trim();
+
+    git('update-index', '--chmod=+x', 'run me.sh');
+    writeFileSync(join(cwd, 'empty.txt'), '');
+    git('add', 'empty.txt');
+
+    const diff = git('diff', '--cached', '--no-color', '--no-ext-diff', ...args, base);
+    expect(
+      parse(diff, config).map(({ oldName, newName, isNew, newMode }) => ({ oldName, newName, isNew, newMode })),
+    ).toEqual([
+      { oldName: 'empty.txt', newName: 'empty.txt', isNew: true, newMode: undefined },
+      { oldName: 'run me.sh', newName: 'run me.sh', isNew: undefined, newMode: '100755' },
+    ]);
+  } finally {
+    rmSync(cwd, { force: true, recursive: true });
+  }
+});
