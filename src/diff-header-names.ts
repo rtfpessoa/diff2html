@@ -58,16 +58,17 @@ function splitNames(names: string, separator: string, pattern: NamePattern): [st
 }
 
 /**
- * The names of `diff --git <name> <name>`, each quoted or with a git prefix, or else unquoted with the configured
- * prefixes or as the same path on both sides, as `--no-prefix` writes them
+ * The names of `diff --git <name> <name>`. Git writes the same path on both sides unless the file is renamed or copied,
+ * which tells a space in a name from the separator; other lines split into names that are quoted or have a git prefix.
  */
 export function splitGitDiffStart(line: string, prefixes: GitPrefixes = {}): [string, string] | null {
   const start = 'diff --git ';
   if (!line.startsWith(start)) return null;
   const names = line.slice(start.length);
-  const prefixedNames = splitNames(names, ' ', { prefixed: true });
-  if (prefixedNames !== null || names.includes('"')) return prefixedNames;
-  return splitConfiguredPrefixes(names, ' ', prefixes) ?? splitSamePath(names, ' ');
+  const samePath = names.includes('"')
+    ? null
+    : (splitConfiguredPrefixes(names, ' ', prefixes) ?? splitSamePath(names, ' '));
+  return samePath ?? splitNames(names, ' ', { prefixed: true });
 }
 
 function binaryFilesNames(line: string): string | null {

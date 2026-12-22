@@ -90,6 +90,7 @@ it.each(['rename', 'copy'])('uses Git %s metadata when only the next file has a 
 });
 
 it.each([
+  { args: ['--src-prefix=a/', '--dst-prefix=b/'], config: {} },
   { args: ['--no-prefix'], config: {} },
   { args: ['--src-prefix=old/', '--dst-prefix=new/'], config: { srcPrefix: 'old/', dstPrefix: 'new/' } },
 ])('keeps files without hunks from git diff $args', ({ args, config }) => {
@@ -98,11 +99,12 @@ it.each([
 
   try {
     git('init', '--quiet');
-    writeFileSync(join(cwd, 'run me.sh'), 'echo\n');
+    mkdirSync(join(cwd, 'x b'));
+    writeFileSync(join(cwd, 'x b/run me.sh'), 'echo\n');
     git('add', '--all');
     const base = git('write-tree').trim();
 
-    git('update-index', '--chmod=+x', 'run me.sh');
+    git('update-index', '--chmod=+x', 'x b/run me.sh');
     writeFileSync(join(cwd, 'empty.txt'), '');
     git('add', 'empty.txt');
 
@@ -111,7 +113,7 @@ it.each([
       parse(diff, config).map(({ oldName, newName, isNew, newMode }) => ({ oldName, newName, isNew, newMode })),
     ).toEqual([
       { oldName: 'empty.txt', newName: 'empty.txt', isNew: true, newMode: undefined },
-      { oldName: 'run me.sh', newName: 'run me.sh', isNew: undefined, newMode: '100755' },
+      { oldName: 'x b/run me.sh', newName: 'x b/run me.sh', isNew: undefined, newMode: '100755' },
     ]);
   } finally {
     rmSync(cwd, { force: true, recursive: true });
