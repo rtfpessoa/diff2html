@@ -58,8 +58,9 @@ function splitNames(names: string, separator: string, pattern: NamePattern): [st
 }
 
 /**
- * The names of `diff --git <name> <name>`. Git writes the same path on both sides unless the file is renamed or copied,
- * which tells a space in a name from the separator; other lines split into names that are quoted or have a git prefix.
+ * The names of `diff --git <name> <name>`. Git writes the same path on both sides, except for a rename, a copy or
+ * `--no-index`, which tells a space in a name from the separator; other lines split into names that are quoted or have a
+ * git prefix.
  */
 export function splitGitDiffStart(line: string, prefixes: GitPrefixes = {}): [string, string] | null {
   const start = 'diff --git ';

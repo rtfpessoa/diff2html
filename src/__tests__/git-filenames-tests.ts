@@ -101,18 +101,21 @@ it.each([
     git('init', '--quiet');
     mkdirSync(join(cwd, 'x b'));
     writeFileSync(join(cwd, 'x b/run me.sh'), 'echo\n');
+    writeFileSync(join(cwd, 'my x.bin'), '\0old');
     git('add', '--all');
     const base = git('write-tree').trim();
 
     git('update-index', '--chmod=+x', 'x b/run me.sh');
     writeFileSync(join(cwd, 'empty.txt'), '');
-    git('add', 'empty.txt');
+    writeFileSync(join(cwd, 'my x.bin'), '\0new');
+    git('add', 'empty.txt', 'my x.bin');
 
-    const diff = git('diff', '--cached', '--no-color', '--no-ext-diff', ...args, base);
+    const diff = git('diff', '--cached', '--binary', '--no-color', '--no-ext-diff', ...args, base);
     expect(
       parse(diff, config).map(({ oldName, newName, isNew, newMode }) => ({ oldName, newName, isNew, newMode })),
     ).toEqual([
       { oldName: 'empty.txt', newName: 'empty.txt', isNew: true, newMode: undefined },
+      { oldName: 'my x.bin', newName: 'my x.bin', isNew: undefined, newMode: undefined },
       { oldName: 'x b/run me.sh', newName: 'x b/run me.sh', isNew: undefined, newMode: '100755' },
     ]);
   } finally {
