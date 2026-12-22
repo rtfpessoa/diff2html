@@ -3102,6 +3102,86 @@ describe('DiffParser', () => {
       `);
     });
 
+    describe('blank context lines without a leading space', () => {
+      // git diff with diff.suppressBlankEmpty, two files
+      const gitDiff = (blank: string): string =>
+        [
+          'diff --git a/f.txt b/f.txt',
+          'index 7ee8c4f..5f4e5dc 100644',
+          '--- a/f.txt',
+          '+++ b/f.txt',
+          '@@ -1,5 +1,5 @@',
+          ' a',
+          blank,
+          '-b',
+          '+B',
+          blank,
+          ' c',
+          '@@ -20,3 +20,2 @@ x',
+          ' d',
+          blank,
+          '-e',
+          'diff --git a/g.txt b/g.txt',
+          'index 7ee8c4f..5f4e5dc 100644',
+          '--- a/g.txt',
+          '+++ b/g.txt',
+          '@@ -1 +1 @@',
+          '-g',
+          '+G',
+          '',
+        ].join('\n');
+
+      it('should keep them and their line numbers', () => {
+        const [file] = parse(gitDiff(''));
+        expect(file.blocks[0].lines.map(l => [l.content, l.oldNumber, l.newNumber])).toEqual([
+          [' a', 1, 1],
+          [' ', 2, 2],
+          ['-b', 3, undefined],
+          ['+B', undefined, 3],
+          [' ', 4, 4],
+          [' c', 5, 5],
+        ]);
+      });
+
+      it('should parse the same as with the leading space', () => {
+        expect(parse(gitDiff(''))).toEqual(parse(gitDiff(' ')));
+        expect(parse(gitDiff('').replace(/\n/g, '\r\n'))).toEqual(parse(gitDiff(' ')));
+      });
+
+      it('should keep them in a combined diff', () => {
+        const combinedDiff = (blank: string): string =>
+          [
+            'diff --cc f.txt',
+            'index 1acfac8,3e049a2..0000000',
+            '--- a/f.txt',
+            '+++ b/f.txt',
+            '@@@ -1,5 -1,5 +1,6 @@@',
+            '  a',
+            blank,
+            ' +B2',
+            '+ B1',
+            blank,
+            '  c',
+            '',
+          ].join('\n');
+        expect(parse(combinedDiff(''))).toEqual(parse(combinedDiff('  ')));
+        expect(parse(combinedDiff(''))[0].blocks[0].lines).toHaveLength(6);
+      });
+
+      it('should not count the end of the diff as an empty line when the hunk header has a wrong count', () => {
+        const [file] = parse('--- a\n+++ b\n@@ -1,4 +1,4 @@\n a\n-x\n+y\n');
+        expect(file.blocks[0].lines.map(l => l.content)).toEqual([' a', '-x', '+y']);
+      });
+
+      it('should not add empty lines after a complete hunk', () => {
+        const unifiedDiff = '--- a\n+++ b\n@@ -1,2 +1,2 @@\n-x\n+y\n\n\n\n--- c\n+++ d\n@@ -1 +1 @@\n-x\n+y\n\n';
+        expect(parse(unifiedDiff).map(f => f.blocks[0].lines.map(l => l.content))).toEqual([
+          ['-x', '+y', ' '],
+          ['-x', '+y'],
+        ]);
+      });
+    });
+
     it('should not count the format-patch signature as a deleted line', () => {
       const diff =
         'From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001\n' +
