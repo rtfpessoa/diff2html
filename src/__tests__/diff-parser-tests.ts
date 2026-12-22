@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parse } from '../diff-parser';
+import { parse, type DiffParserConfig } from '../diff-parser';
 
 describe('DiffParser', () => {
   describe('generateDiffJson', () => {
@@ -448,6 +448,20 @@ describe('DiffParser', () => {
       const config = { srcPrefix: src, dstPrefix: dst };
       const [file] = parse(diff, config);
       expect([file.oldName, file.newName, file.isBinary]).toEqual(['x and b/y.png', 'x and b/y.png', true]);
+    });
+
+    it.each([
+      ['starts with a git prefix', 'a/repo', 'b/repo', 'repo', 'repo'],
+      ['has no git prefix', 'old/repo', 'new/repo', 'old/repo', 'new/repo'],
+    ])('should keep a file name that is the configured prefix when it %s', (_, src, dst, oldName, newName) => {
+      const diff = `--- ${src}\n+++ ${dst}\n@@ -1 +1 @@\n-a\n+b\n`;
+      expect(parse(diff, { srcPrefix: src, dstPrefix: dst })).toMatchObject([{ oldName, newName }]);
+    });
+
+    it('should ignore prefixes that are null', () => {
+      const config = { srcPrefix: null, dstPrefix: null } as unknown as DiffParserConfig;
+      const [file] = parse('--- nullable.js\n+++ nullable.js\n@@ -1 +1 @@\n-a\n+b\n', config);
+      expect([file.oldName, file.newName]).toEqual(['nullable.js', 'nullable.js']);
     });
 
     it.each([

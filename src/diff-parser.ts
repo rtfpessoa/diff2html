@@ -143,10 +143,13 @@ function unquoteFilename(filename: string): string {
 
 const baseDiffFilenamePrefixes = ['a/', 'b/', 'i/', 'w/', 'c/', 'o/'];
 function getFilename(path: string, extraPrefix?: string): string {
-  const prefixes = extraPrefix !== undefined ? [...baseDiffFilenamePrefixes, extraPrefix] : baseDiffFilenamePrefixes;
   const filename = unquoteFilename(path);
-  const matchingPrefix = prefixes.find(p => filename.startsWith(p));
-  return matchingPrefix ? filename.slice(matchingPrefix.length) : filename;
+  // A name that is only the configured prefix is a file with that name.
+  const prefixes =
+    extraPrefix && extraPrefix !== filename ? [...baseDiffFilenamePrefixes, extraPrefix] : baseDiffFilenamePrefixes;
+  // The longest match, as a configured prefix such as `a/repo/` can start with one of git's own.
+  const prefixLength = Math.max(0, ...prefixes.filter(p => filename.startsWith(p)).map(p => p.length));
+  return filename.slice(prefixLength);
 }
 
 function getHeaderFilename(line: string, isGitDiff: boolean, extraPrefix?: string): string {
