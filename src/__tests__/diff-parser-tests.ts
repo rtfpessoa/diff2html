@@ -3121,5 +3121,25 @@ describe('DiffParser', () => {
       expect(file.deletedLines).toBe(0);
       expect(file.blocks[0].lines.map(l => l.content)).toEqual([' a', ' b', '+c']);
     });
+
+    it('should parse a deleted line that starts with "-- " at the end of a diff without a final line break', () => {
+      const lines = ['@@ -1,2 +1 @@', ' SELECT 1;', '--- old comment'];
+      const gitDiff = ['diff --git a/q.sql b/q.sql', '--- a/q.sql', '+++ b/q.sql', ...lines].join('\n');
+      const unifiedDiff = ['--- q.sql', '+++ q.sql', ...lines].join('\n');
+
+      [gitDiff, unifiedDiff].forEach(diff => {
+        const files = parse(diff);
+        expect(files).toHaveLength(1);
+        expect(files[0].newName).toBe('q.sql');
+        expect(files[0].deletedLines).toBe(1);
+        expect(files[0].blocks[0].lines.map(l => l.content)).toEqual([' SELECT 1;', '--- old comment']);
+        expect(parse(diff + '\n')).toEqual(files);
+      });
+    });
+
+    it('should not throw on a file header line without its neighbour', () => {
+      expect(() => parse('--- a/q.sql')).not.toThrow();
+      expect(() => parse('+++ b/q.sql\n@@ -1 +1 @@\n-a\n+b')).not.toThrow();
+    });
   });
 });

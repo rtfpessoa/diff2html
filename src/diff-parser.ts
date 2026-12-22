@@ -442,9 +442,10 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     // Used to store regex capture groups
     let values;
 
-    const prevLine = diffLines[lineIndex - 1];
-    const nxtLine = diffLines[lineIndex + 1];
-    const afterNxtLine = diffLines[lineIndex + 2];
+    // The first line has no previous line and the last line has no next line
+    const prevLine = diffLines[lineIndex - 1] ?? '';
+    const nxtLine = diffLines[lineIndex + 1] ?? '';
+    const afterNxtLine = diffLines[lineIndex + 2] ?? '';
 
     if (isGitFileHeader(line)) {
       startFile();
