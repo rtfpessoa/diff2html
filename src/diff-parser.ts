@@ -219,6 +219,8 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
   const combinedDeletedFile = /^deleted file mode (\d{6}),(\d{6})/;
 
   const { rawLines, diffLines } = splitDiffLines(diffInput);
+  // The first line has no previous line and the last line has no next line.
+  const lineAt = (lineIdx: number): string => diffLines[lineIdx] ?? '';
   const isFormatPatch = formatPatchEnvelope.test(diffLines[0]);
   let inPatchSignature = false;
 
@@ -442,11 +444,6 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     // Used to store regex capture groups
     let values;
 
-    // The first line has no previous line and the last line has no next line
-    const prevLine = diffLines[lineIndex - 1] ?? '';
-    const nxtLine = diffLines[lineIndex + 1] ?? '';
-    const afterNxtLine = diffLines[lineIndex + 2] ?? '';
-
     if (isGitFileHeader(line)) {
       startFile();
 
@@ -492,8 +489,8 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
         currentFile && // If we already have some file in progress and
         line.startsWith(oldFileNameHeader) && // If we get to an old file path header line
         // And is followed by the new file path header line and the hunk header line
-        nxtLine.startsWith(newFileNameHeader) &&
-        afterNxtLine.startsWith(hunkHeaderPrefix))
+        lineAt(lineIndex + 1).startsWith(newFileNameHeader) &&
+        lineAt(lineIndex + 2).startsWith(hunkHeaderPrefix))
     ) {
       startFile();
     }
@@ -529,8 +526,8 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
      *   - https://github.com/rtfpessoa/diff2html/issues/87
      */
     if (
-      (line.startsWith(oldFileNameHeader) && nxtLine.startsWith(newFileNameHeader)) ||
-      (line.startsWith(newFileNameHeader) && prevLine.startsWith(oldFileNameHeader))
+      (line.startsWith(oldFileNameHeader) && lineAt(lineIndex + 1).startsWith(newFileNameHeader)) ||
+      (line.startsWith(newFileNameHeader) && lineAt(lineIndex - 1).startsWith(oldFileNameHeader))
     ) {
       /*
        * --- Date Timestamp[FractionalSeconds] TimeZone
