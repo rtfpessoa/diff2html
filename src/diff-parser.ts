@@ -181,7 +181,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
   let currentBlock: DiffBlock | null = null;
   let oldLine: number | null = null;
   let newLine: number | null = null;
-  // lines left in the current hunk, from its header (null when unknown)
+  // lines left in the current hunk, from its header (null when unknown, as the old lines of a combined diff are)
   let oldLinesLeft: number | null = null;
   let newLinesLeft: number | null = null;
 
@@ -297,15 +297,14 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
         currentFile.isCombined = false;
         oldLine = parseInt(values[1], 10);
         newLine = parseInt(values[3], 10);
-        if (isFormatPatch) {
-          oldLinesLeft = values[2] === undefined ? 1 : parseInt(values[2], 10);
-          newLinesLeft = values[4] === undefined ? 1 : parseInt(values[4], 10);
-        }
-      } else if ((values = /^@@@ -(\d+)(?:,\d+)? -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@@.*/.exec(line))) {
+        oldLinesLeft = values[2] === undefined ? 1 : parseInt(values[2], 10);
+        newLinesLeft = values[4] === undefined ? 1 : parseInt(values[4], 10);
+      } else if ((values = /^@@@ -(\d+)(?:,\d+)? -(\d+)(?:,\d+)? \+(\d+)(?:,(\d+))? @@@.*/.exec(line))) {
         currentFile.isCombined = true;
         oldLine = parseInt(values[1], 10);
         oldLine2 = parseInt(values[2], 10);
         newLine = parseInt(values[3], 10);
+        newLinesLeft = values[4] === undefined ? 1 : parseInt(values[4], 10);
       } else {
         if (line.startsWith(hunkHeaderPrefix)) {
           console.error('Failed to parse lines, starting in 0!');
@@ -347,10 +346,8 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
 
     const isAdded = startsWithAny(line, addedPrefixes);
     const isDeleted = !isAdded && startsWithAny(line, deletedPrefixes);
-    if (oldLinesLeft !== null && newLinesLeft !== null) {
-      if (!isAdded) oldLinesLeft--;
-      if (!isDeleted) newLinesLeft--;
-    }
+    if (oldLinesLeft !== null && !isAdded) oldLinesLeft--;
+    if (newLinesLeft !== null && !isDeleted) newLinesLeft--;
 
     if (isAdded) {
       currentFile.addedLines++;
@@ -405,7 +402,51 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     return found;
   }
 
-  diffLines.forEach((line, lineIndex) => {
+  // Index after the last run of empty lines that was read, so each run is read once.
+  let emptyLinesEnd = 0;
+
+  /*
+   * Checks if an empty line is a blank context line: `diff --suppress-blank-empty` and git's `diff.suppressBlankEmpty`
+   * write those without their prefix.
+   *
+   * The hunk header can count too many lines, so having lines left is not enough: the empty lines must also complete
+   * the hunk, or come before another line of it.
+   */
+  function isBlankContextLine(lineIdx: number): boolean {
+    if (newLinesLeft === null || newLinesLeft <= 0 || oldLinesLeft === 0) return false;
+
+    if (emptyLinesEnd <= lineIdx) {
+      emptyLinesEnd = lineIdx + 1;
+      while (diffLines[emptyLinesEnd] === '') emptyLinesEnd++;
+    }
+
+    // The text after the last line break is not a line.
+    const emptyLines = Math.min(emptyLinesEnd, diffLines.length - 1) - lineIdx;
+    const sidesEndTogether = oldLinesLeft === null || oldLinesLeft === newLinesLeft;
+    return (sidesEndTogether && emptyLines >= newLinesLeft) || isHunkLine(emptyLinesEnd);
+  }
+
+  function isHunkLine(lineIdx: number): boolean {
+    if (lineIdx >= diffLines.length || !startsWithAny(diffLines[lineIdx], [' ', '+', '-', '\\ '])) return false;
+
+    const startsUnifiedFile =
+      !currentFile?.isGitDiff &&
+      lineIdx + 2 < diffLines.length &&
+      diffLines[lineIdx].startsWith(oldFileNameHeader) &&
+      diffLines[lineIdx + 1].startsWith(newFileNameHeader) &&
+      diffLines[lineIdx + 2].startsWith(hunkHeaderPrefix);
+    return !startsUnifiedFile;
+  }
+
+  // Index of the last line that was added to a block.
+  let lastContentLine = -1;
+
+  diffLines.forEach((diffLine, lineIndex) => {
+    // A blank context line without its prefix gets it back, so it is read like one that has it.
+    const isBlankContext = !diffLine && currentBlock !== null && isBlankContextLine(lineIndex);
+    const missingPrefix = isBlankContext ? (currentFile?.isCombined ? '  ' : ' ') : '';
+    const line = missingPrefix || diffLine;
+
     if (isFormatPatch && formatPatchEnvelope.test(line)) {
       saveBlock();
       saveFile();
@@ -431,7 +472,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     if (line.startsWith('\\ ')) {
       const lines = currentBlock?.lines;
       const previous = lines?.[lines.length - 1];
-      if (previous && previous.content === rawLines[lineIndex - 1]) previous.noNewline = line;
+      if (previous && lastContentLine === lineIndex - 1) previous.noNewline = line;
       return;
     }
 
@@ -582,7 +623,8 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
      * 3. Context line starts with: <SPACE>
      */
     if (currentBlock && (line.startsWith('+') || line.startsWith('-') || line.startsWith(' '))) {
-      createLine(rawLines[lineIndex]);
+      createLine(missingPrefix + rawLines[lineIndex]);
+      lastContentLine = lineIndex;
       return;
     }
 
