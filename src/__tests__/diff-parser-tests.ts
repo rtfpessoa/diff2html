@@ -3139,6 +3139,7 @@ describe('DiffParser', () => {
 
     it('should not throw on a file header line without its neighbour', () => {
       expect(() => parse('--- a/q.sql')).not.toThrow();
+      expect(() => parse('--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n--- c\n+++ d')).not.toThrow();
       expect(() => parse('+++ b/q.sql\n@@ -1 +1 @@\n-a\n+b')).not.toThrow();
     });
   });
