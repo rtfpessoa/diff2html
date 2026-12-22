@@ -436,7 +436,15 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     return !startsUnifiedFile;
   }
 
-  diffLines.forEach((line, lineIndex) => {
+  // Index of the last line that was added to a block.
+  let lastContentLine = -1;
+
+  diffLines.forEach((diffLine, lineIndex) => {
+    // A blank context line without its prefix gets it back, so it is read like one that has it.
+    const isBlankContext = !diffLine && currentBlock !== null && isBlankContextLine(lineIndex);
+    const missingPrefix = isBlankContext ? (currentFile?.isCombined ? '  ' : ' ') : '';
+    const line = missingPrefix || diffLine;
+
     if (isFormatPatch && formatPatchEnvelope.test(line)) {
       saveBlock();
       saveFile();
@@ -462,12 +470,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     if (line.startsWith('\\ ')) {
       const lines = currentBlock?.lines;
       const previous = lines?.[lines.length - 1];
-      if (previous && previous.content === rawLines[lineIndex - 1]) previous.noNewline = line;
-      return;
-    }
-
-    if (!line && currentBlock && isBlankContextLine(lineIndex)) {
-      createLine((currentFile?.isCombined ? '  ' : ' ') + rawLines[lineIndex]);
+      if (previous && lastContentLine === lineIndex - 1) previous.noNewline = line;
       return;
     }
 
@@ -622,7 +625,8 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
      * 3. Context line starts with: <SPACE>
      */
     if (currentBlock && (line.startsWith('+') || line.startsWith('-') || line.startsWith(' '))) {
-      createLine(rawLines[lineIndex]);
+      createLine(missingPrefix + rawLines[lineIndex]);
+      lastContentLine = lineIndex;
       return;
     }
 
