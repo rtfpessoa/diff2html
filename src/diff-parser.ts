@@ -187,6 +187,8 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
   // lines left in the current hunk, from its header (null when unknown, as the old lines of a combined diff are)
   let oldLinesLeft: number | null = null;
   let newLinesLeft: number | null = null;
+  // whether other text came after the last line of the current hunk, so the lines after it are not part of the hunk
+  let isHunkOver = false;
 
   let possibleOldName: string | null = null;
   let possibleNewName: string | null = null;
@@ -275,6 +277,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
 
   function startBlock(line: string): void {
     saveBlock();
+    isHunkOver = false;
 
     let values;
     let oldLine2: number | null = null; // Only a combined diff hunk header has a second parent range
@@ -403,6 +406,11 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
 
     hunkHeaderScan = { from: lineIdx, until: idx, found };
     return found;
+  }
+
+  /* Checks if all the lines that the hunk header counts were read. A combined diff only has the new count. */
+  function isHunkComplete(): boolean {
+    return newLinesLeft !== null && newLinesLeft <= 0 && (oldLinesLeft === null || oldLinesLeft <= 0);
   }
 
   // Index after the last run of empty lines that was read, so each run is read once.
@@ -534,7 +542,8 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
         line.startsWith(oldFileNameHeader) && // If we get to an old file path header line
         // And is followed by the new file path header line and the hunk header line
         lineAt(lineIndex + 1).startsWith(newFileNameHeader) &&
-        lineAt(lineIndex + 2).startsWith(hunkHeaderPrefix))
+        // Outside a hunk the hunk header line can be missing: svn writes none when only properties changed
+        (!currentBlock || isHunkOver || lineAt(lineIndex + 2).startsWith(hunkHeaderPrefix)))
     ) {
       startFile();
     }
@@ -626,10 +635,15 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
      * 3. Context line starts with: <SPACE>
      */
     if (currentBlock && (line.startsWith('+') || line.startsWith('-') || line.startsWith(' '))) {
+      if (isHunkOver) return;
       createLine(missingPrefix + rawLines[lineIndex]);
       lastContentLine = lineIndex;
       return;
     }
+
+    // Other text after a complete hunk ends it. `git log -p` and `hg export` write the next commit there and
+    // `svn diff` the changed properties, and their lines can start like the lines of a hunk.
+    if (currentBlock && isHunkComplete()) isHunkOver = true;
 
     if (currentFile === null) {
       throw new Error('Where is my file !!!');
