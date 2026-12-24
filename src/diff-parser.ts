@@ -35,6 +35,8 @@ interface DiffLines {
   rawLines: string[];
   /** The same lines without their trailing carriage returns, to match headers and markers. */
   diffLines: string[];
+  /** Indexes of the lines that are the rest of the line before them, split off at a carriage return inside it. */
+  lineRests: Set<number>;
 }
 
 /**
@@ -47,12 +49,12 @@ function splitDiffLines(diffInput: string): DiffLines {
   const firstLineBreak = /\r\n|\r|\n/.exec(diffInput)?.[0];
   if (firstLineBreak === '\r') {
     const lines = diffInput.split(/\r\n?|\n/);
-    return { rawLines: lines, diffLines: lines };
+    return { rawLines: lines, diffLines: lines, lineRests: new Set() };
   }
 
   // Each piece is the text between two line feeds: the carriage returns at its end are line content.
   const pieces = diffInput.split('\n');
-  if (!diffInput.includes('\r')) return { rawLines: pieces, diffLines: pieces };
+  if (!diffInput.includes('\r')) return { rawLines: pieces, diffLines: pieces, lineRests: new Set() };
 
   const droppedCarriageReturns = firstLineBreak === '\r\n' ? 1 : 0;
   const lastPiece = pieces.length - 1;
@@ -61,7 +63,7 @@ function splitDiffLines(diffInput: string): DiffLines {
     Math.max(contentEnds[index], piece.length - droppedCarriageReturns);
 
   if (pieces.some((piece, index) => endsLineAtCarriageReturn(piece, contentEnds[index]))) {
-    const lines: DiffLines = { rawLines: [], diffLines: [] };
+    const lines: DiffLines = { rawLines: [], diffLines: [], lineRests: new Set() };
     pieces.forEach((piece, index) => splitAtCarriageReturns(piece, contentEnds[index], rawEnd(piece, index), lines));
     return lines;
   }
@@ -70,7 +72,7 @@ function splitDiffLines(diffInput: string): DiffLines {
     const end = rawEnd(piece, index);
     return end === contentEnds[index] ? diffLines[index] : sliceUpTo(piece, end);
   });
-  return { rawLines, diffLines };
+  return { rawLines, diffLines, lineRests: new Set() };
 }
 
 /** Index where the carriage returns at the end of @piece start */
@@ -99,6 +101,7 @@ function splitAtCarriageReturns(piece: string, contentEnd: number, rawEnd: numbe
     const line = piece.slice(lineStart, at);
     lines.rawLines.push(line);
     lines.diffLines.push(line);
+    lines.lineRests.add(lines.diffLines.length);
     lineStart = at + 1;
   }
   lines.rawLines.push(piece.slice(lineStart, rawEnd));
@@ -223,7 +226,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
   const combinedNewFile = /^new file mode (\d{6})/;
   const combinedDeletedFile = /^deleted file mode (\d{6}),(\d{6})/;
 
-  const { rawLines, diffLines } = splitDiffLines(diffInput);
+  const { rawLines, diffLines, lineRests } = splitDiffLines(diffInput);
   // The first line has no previous line and the last line has no next line.
   const lineAt = (lineIdx: number): string => diffLines[lineIdx] ?? '';
   const isFormatPatch = formatPatchEnvelope.test(diffLines[0]);
@@ -408,8 +411,12 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     return found;
   }
 
-  /* Checks if all the lines that the hunk header counts were read. A combined diff only has the new count. */
+  /*
+   * Checks if all the lines that the hunk header counts were read. A combined diff only has the new count, and the
+   * block of a binary file has no lines.
+   */
   function isHunkComplete(): boolean {
+    if (currentFile?.isBinary) return true;
     return newLinesLeft !== null && newLinesLeft <= 0 && (oldLinesLeft === null || oldLinesLeft <= 0);
   }
 
@@ -642,8 +649,9 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     }
 
     // Other text after a complete hunk ends it. `git log -p` and `hg export` write the next commit there and
-    // `svn diff` the changed properties, and their lines can start like the lines of a hunk.
-    if (currentBlock && isHunkComplete()) isHunkOver = true;
+    // `svn diff` the changed properties, and their lines can start like the lines of a hunk. The rest of a line with
+    // carriage returns inside it is not other text.
+    if (currentBlock && !lineRests.has(lineIndex) && isHunkComplete()) isHunkOver = true;
 
     if (currentFile === null) {
       throw new Error('Where is my file !!!');

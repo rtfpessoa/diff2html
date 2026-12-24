@@ -3445,6 +3445,67 @@ describe('DiffParser', () => {
         const diff = ['--- a.txt', '+++ a.txt', '@@ -1 +1 @@', '-a', '+A', ' b', '+c', ''].join('\n');
         expect(summary(diff)).toEqual([['a.txt', 2, 1, [['-a', '+A', ' b', '+c']]]]);
       });
+
+      it('should not end a hunk at the rest of a line with carriage returns inside it', () => {
+        const diff = [
+          'diff --git a/ci.log b/ci.log',
+          'index 7b0dd0d..5f2ad3d 100644',
+          '--- a/ci.log',
+          '+++ b/ci.log',
+          '@@ -1,4 +1,5 @@',
+          ' get',
+          ' \r  0%\r  50%\r  99%\rdone',
+          ' x',
+          '+y',
+          ' z',
+          '',
+        ].join('\n');
+        expect(summary(diff)).toEqual([['ci.log', 1, 0, [[' get', ' ', '  0%', '  50%', '  99%', ' x', '+y', ' z']]]]);
+      });
+
+      it('should end a hunk at the text after a last line with carriage returns inside it', () => {
+        const diff = [
+          'diff --git a/ci.log b/ci.log',
+          'index 7b0dd0d..5f2ad3d 100644',
+          '--- a/ci.log',
+          '+++ b/ci.log',
+          '@@ -1 +1,2 @@',
+          ' get',
+          '+10%\rdone',
+          '',
+          'commit 1a410efbd13591db07496601ebc7a059dd55cfe9',
+          '',
+          '    first',
+          '',
+        ].join('\n');
+        expect(summary(diff)).toEqual([['ci.log', 1, 0, [[' get', '+10%']]]]);
+      });
+
+      it('should not add the commit messages of git log -p to a binary file before them', () => {
+        const diff = [
+          'diff --git a/a.png b/a.png',
+          'index 5626abf..814f4a4 100644',
+          'Binary files a/a.png and b/a.png differ',
+          '',
+          'commit 1a410efbd13591db07496601ebc7a059dd55cfe9',
+          'Author: Jane Doe <jane@example.com>',
+          '',
+          '    first',
+          '',
+          'diff --git a/a.txt b/a.txt',
+          'index 5626abf..814f4a4 100644',
+          '--- a/a.txt',
+          '+++ b/a.txt',
+          '@@ -1 +1,2 @@',
+          ' one',
+          '+two',
+          '',
+        ].join('\n');
+        expect(summary(diff)).toEqual([
+          ['a.png', 0, 0, [[]]],
+          ['a.txt', 1, 0, [[' one', '+two']]],
+        ]);
+      });
     });
 
     it('should parse a deleted line that starts with "-- " at the end of a diff without a final line break', () => {
