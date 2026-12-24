@@ -165,6 +165,19 @@ describe('header lines in linear time', () => {
     expect(Date.now() - start).toBeLessThan(1000);
   });
 
+  it('should keep restored blank lines short when a hunk header claims many parents', () => {
+    const parents = 5000;
+    const marker = '@'.repeat(parents + 1);
+    const diff = `diff --cc f\n--- a/f\n+++ b/f\n${marker}${' -1'.repeat(parents)} +1,3 ${marker}\n\n\n${' '.repeat(parents)}x\n`;
+    const [file] = parse(diff);
+    expect(file.parentCount).toEqual(parents);
+    expect(file.blocks[0].lines.map(line => [line.newNumber, line.content.length])).toEqual([
+      [1, 100],
+      [2, 100],
+      [3, parents + 1],
+    ]);
+  });
+
   it('should parse a git Binary files line with configured prefixes in linear time', () => {
     const diff = `diff --git a/x b/x\nBinary files src/${'a and '.repeat(35000)}dst/a differ\n`;
     const start = Date.now();

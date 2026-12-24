@@ -30,6 +30,10 @@ const isGitFileHeader = (line: string): boolean =>
 const formatPatchEnvelope = /^From (?:[0-9a-f]{40}|[0-9a-f]{64}) Mon Sep 17 00:00:00 2001$/;
 const carriageReturn = 13;
 
+// A blank line gets back a marker column for each parent, up to this many. A crafted hunk header can claim any number of
+// parents, which would make every blank line after it that long.
+const maxRestoredPrefixLength = 100;
+
 interface DiffLines {
   /** The lines as they are in the diff, with the carriage returns kept as line content. */
   rawLines: string[];
@@ -452,7 +456,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
   diffLines.forEach((diffLine, lineIndex) => {
     // A blank context line without its prefix gets it back, so it is read like one that has it.
     const isBlankContext = !diffLine && currentBlock !== null && isBlankContextLine(lineIndex);
-    const missingPrefix = isBlankContext ? ' '.repeat(prefixLength) : '';
+    const missingPrefix = isBlankContext ? ' '.repeat(Math.min(prefixLength, maxRestoredPrefixLength)) : '';
     const line = missingPrefix || diffLine;
 
     if (isFormatPatch && formatPatchEnvelope.test(line)) {
