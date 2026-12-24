@@ -35,8 +35,8 @@ interface DiffLines {
   rawLines: string[];
   /** The same lines without their trailing carriage returns, to match headers and markers. */
   diffLines: string[];
-  /** Indexes of the lines that are the rest of the line before them, split off at a carriage return inside it. */
-  lineRests: Set<number>;
+  /** Whether each line is the rest of the line before it, split off at a carriage return. Can be empty when none is. */
+  isLineRest: boolean[];
 }
 
 /**
@@ -48,13 +48,22 @@ interface DiffLines {
 function splitDiffLines(diffInput: string): DiffLines {
   const firstLineBreak = /\r\n|\r|\n/.exec(diffInput)?.[0];
   if (firstLineBreak === '\r') {
-    const lines = diffInput.split(/\r\n?|\n/);
-    return { rawLines: lines, diffLines: lines, lineRests: new Set() };
+    const lines: string[] = [];
+    const isLineRest: boolean[] = [];
+    // Without line feeds, carriage returns are the line endings.
+    const hasLineFeeds = diffInput.includes('\n');
+    for (const piece of diffInput.split(/\r?\n/)) {
+      piece.split('\r').forEach((line, index) => {
+        lines.push(line);
+        isLineRest.push(hasLineFeeds && index > 0);
+      });
+    }
+    return { rawLines: lines, diffLines: lines, isLineRest };
   }
 
   // Each piece is the text between two line feeds: the carriage returns at its end are line content.
   const pieces = diffInput.split('\n');
-  if (!diffInput.includes('\r')) return { rawLines: pieces, diffLines: pieces, lineRests: new Set() };
+  if (!diffInput.includes('\r')) return { rawLines: pieces, diffLines: pieces, isLineRest: [] };
 
   const droppedCarriageReturns = firstLineBreak === '\r\n' ? 1 : 0;
   const lastPiece = pieces.length - 1;
@@ -63,7 +72,7 @@ function splitDiffLines(diffInput: string): DiffLines {
     Math.max(contentEnds[index], piece.length - droppedCarriageReturns);
 
   if (pieces.some((piece, index) => endsLineAtCarriageReturn(piece, contentEnds[index]))) {
-    const lines: DiffLines = { rawLines: [], diffLines: [], lineRests: new Set() };
+    const lines: DiffLines = { rawLines: [], diffLines: [], isLineRest: [] };
     pieces.forEach((piece, index) => splitAtCarriageReturns(piece, contentEnds[index], rawEnd(piece, index), lines));
     return lines;
   }
@@ -72,7 +81,7 @@ function splitDiffLines(diffInput: string): DiffLines {
     const end = rawEnd(piece, index);
     return end === contentEnds[index] ? diffLines[index] : sliceUpTo(piece, end);
   });
-  return { rawLines, diffLines, lineRests: new Set() };
+  return { rawLines, diffLines, isLineRest: [] };
 }
 
 /** Index where the carriage returns at the end of @piece start */
@@ -101,11 +110,12 @@ function splitAtCarriageReturns(piece: string, contentEnd: number, rawEnd: numbe
     const line = piece.slice(lineStart, at);
     lines.rawLines.push(line);
     lines.diffLines.push(line);
-    lines.lineRests.add(lines.diffLines.length);
+    lines.isLineRest.push(lineStart > 0);
     lineStart = at + 1;
   }
   lines.rawLines.push(piece.slice(lineStart, rawEnd));
   lines.diffLines.push(piece.slice(lineStart, contentEnd));
+  lines.isLineRest.push(lineStart > 0);
 }
 
 const gitEscapes: Record<string, string> = {
@@ -226,7 +236,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
   const combinedNewFile = /^new file mode (\d{6})/;
   const combinedDeletedFile = /^deleted file mode (\d{6}),(\d{6})/;
 
-  const { rawLines, diffLines, lineRests } = splitDiffLines(diffInput);
+  const { rawLines, diffLines, isLineRest } = splitDiffLines(diffInput);
   // The first line has no previous line and the last line has no next line.
   const lineAt = (lineIdx: number): string => diffLines[lineIdx] ?? '';
   const isFormatPatch = formatPatchEnvelope.test(diffLines[0]);
@@ -411,12 +421,13 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     return found;
   }
 
-  /*
-   * Checks if all the lines that the hunk header counts were read. A combined diff only has the new count, and the
-   * block of a binary file has no lines.
-   */
+  function startBinaryBlock(header = 'Binary file'): void {
+    startBlock(header);
+    isHunkOver = true; // It has no lines
+  }
+
+  /* Checks if all the lines that the hunk header counts were read. A combined diff only has the new count. */
   function isHunkComplete(): boolean {
-    if (currentFile?.isBinary) return true;
     return newLinesLeft !== null && newLinesLeft <= 0 && (oldLinesLeft === null || oldLinesLeft <= 0);
   }
 
@@ -494,6 +505,18 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
       return;
     }
 
+    /*
+     * Other text after a complete hunk ends it. `git log -p` and `hg export` write the next commit there and `svn diff`
+     * the changed properties, and their lines can start like the lines of a hunk.
+     *
+     * Not other text: empty lines, the rest of a line with carriage returns inside it, and the `~` that
+     * `git diff --word-diff=porcelain` writes for a line break.
+     */
+    const isContentLine = line.startsWith('+') || line.startsWith('-') || line.startsWith(' ');
+    if (currentBlock && line && !isContentLine && line !== '~' && !isLineRest[lineIndex] && isHunkComplete()) {
+      isHunkOver = true;
+    }
+
     // Unmerged paths, and possibly other non-diffable files
     // https://github.com/scottgonzalez/pretty-diff/issues/11
     if (!line || line.startsWith('*')) {
@@ -538,7 +561,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
       }
 
       currentFile.isBinary = true;
-      startBlock('Binary file');
+      startBinaryBlock();
       return;
     }
 
@@ -553,6 +576,11 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
         (!currentBlock || isHunkOver || lineAt(lineIndex + 2).startsWith(hunkHeaderPrefix)))
     ) {
       startFile();
+    }
+
+    // The lines after the end of a hunk are skipped until the next hunk or file.
+    if (currentBlock && isHunkOver && !line.startsWith(hunkHeaderPrefix)) {
+      return;
     }
 
     // Ignore remaining diff for current file if marked as too big
@@ -641,17 +669,11 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
      * 2. Old line     starts with: -
      * 3. Context line starts with: <SPACE>
      */
-    if (currentBlock && (line.startsWith('+') || line.startsWith('-') || line.startsWith(' '))) {
-      if (isHunkOver) return;
+    if (currentBlock && isContentLine) {
       createLine(missingPrefix + rawLines[lineIndex]);
       lastContentLine = lineIndex;
       return;
     }
-
-    // Other text after a complete hunk ends it. `git log -p` and `hg export` write the next commit there and
-    // `svn diff` the changed properties, and their lines can start like the lines of a hunk. The rest of a line with
-    // carriage returns inside it is not other text.
-    if (currentBlock && !lineRests.has(lineIndex) && isHunkComplete()) isHunkOver = true;
 
     if (currentFile === null) {
       throw new Error('Where is my file !!!');
@@ -698,14 +720,14 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
         currentFile.oldName = getFilename(values[0], config.srcPrefix);
         currentFile.newName = getFilename(values[1], config.dstPrefix);
       }
-      startBlock('Binary file');
+      startBinaryBlock();
     } else if (line === 'Binary files differ') {
       // A combined diff of a binary file, such as one in a merge conflict, names no files here.
       currentFile.isBinary = true;
-      startBlock('Binary file');
+      startBinaryBlock();
     } else if (binaryDiff.test(line)) {
       currentFile.isBinary = true;
-      startBlock(line);
+      startBinaryBlock(line);
     } else if ((values = similarityIndex.exec(line))) {
       currentFile.unchangedPercentage = parseInt(values[1], 10);
     } else if ((values = dissimilarityIndex.exec(line))) {

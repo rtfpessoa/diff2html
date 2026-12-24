@@ -3446,6 +3446,36 @@ describe('DiffParser', () => {
         expect(summary(diff)).toEqual([['a.txt', 2, 1, [['-a', '+A', ' b', '+c']]]]);
       });
 
+      it('should keep reading a hunk with more lines than its header counts after an empty line', () => {
+        const diff = ['--- a.txt', '+++ a.txt', '@@ -1 +1 @@', '-a', '+A', '', ' b', '+c', ''].join('\n');
+        expect(summary(diff)).toEqual([['a.txt', 2, 1, [['-a', '+A', ' b', '+c']]]]);
+      });
+
+      it('should not end a hunk at other text while lines of either side are left', () => {
+        const diff = ['--- a.txt', '+++ a.txt', '@@ -1,3 +1,2 @@', ' a', 'text', ' b', 'text', '-c', ''].join('\n');
+        expect(summary(diff)).toEqual([['a.txt', 0, 1, [[' a', ' b', '-c']]]]);
+      });
+
+      it('should list the first files of svn diff when only their properties changed', () => {
+        const file = (name: string): string[] => [
+          `Index: ${name}`,
+          '===================================================================',
+          `--- ${name}\t(revision 1)`,
+          `+++ ${name}\t(working copy)`,
+          '',
+          `Property changes on: ${name}`,
+          '___________________________________________________________________',
+          'Added: svn:executable',
+          '## -0,0 +1 ##',
+          '+*',
+        ];
+        const diff = [...file('a.sh'), ...file('b.sh'), ''].join('\n');
+        expect(summary(diff)).toEqual([
+          ['a.sh', 0, 0, []],
+          ['b.sh', 0, 0, []],
+        ]);
+      });
+
       it('should not end a hunk at the rest of a line with carriage returns inside it', () => {
         const diff = [
           'diff --git a/ci.log b/ci.log',
@@ -3454,7 +3484,7 @@ describe('DiffParser', () => {
           '+++ b/ci.log',
           '@@ -1,4 +1,5 @@',
           ' get',
-          ' \r  0%\r  50%\r  99%\rdone',
+          ' \r  0%\r  50%\r  99%\r100%\rdone',
           ' x',
           '+y',
           ' z',
@@ -3479,6 +3509,123 @@ describe('DiffParser', () => {
           '',
         ].join('\n');
         expect(summary(diff)).toEqual([['ci.log', 1, 0, [[' get', '+10%']]]]);
+      });
+
+      it('should not end a hunk at the rest of a line when a carriage return is the first line break', () => {
+        const diff = [
+          'log 10%\rlog 100%',
+          'diff --git a/ci.log b/ci.log',
+          'index 7b0dd0d..5f2ad3d 100644',
+          '--- a/ci.log',
+          '+++ b/ci.log',
+          '@@ -1,2 +1,3 @@',
+          ' 0%\r 50%\r 99%\rdone',
+          '+y',
+          ' z',
+          '',
+        ].join('\n');
+        expect(summary(diff)).toEqual([['ci.log', 1, 0, [[' 0%', ' 50%', ' 99%', '+y', ' z']]]]);
+      });
+
+      it('should end a hunk at the text after it when all line breaks are carriage returns', () => {
+        const diff = ['--- a.txt', '+++ a.txt', '@@ -1 +1 @@', '-a', '+A', 'text', '- item', ''].join('\r');
+        expect(summary(diff)).toEqual([['a.txt', 1, 1, [['-a', '+A']]]]);
+      });
+
+      it('should not end a hunk at the line breaks of git diff --word-diff=porcelain', () => {
+        const diff = [
+          'diff --git a/w b/w',
+          'index add38ef..9ee8f25 100644',
+          '--- a/w',
+          '+++ b/w',
+          '@@ -1,2 +1,2 @@',
+          ' a ',
+          '-b',
+          '+X',
+          '  c',
+          '~',
+          ' d ',
+          '-e',
+          '+Y',
+          '  f',
+          '~',
+          '',
+        ].join('\n');
+        expect(summary(diff)).toEqual([['w', 2, 2, [[' a ', '-b', '+X', '  c', ' d ', '-e', '+Y', '  f']]]]);
+      });
+
+      it('should end a hunk with more lines than its header counts at the text after it', () => {
+        const diff = ['--- a.txt', '+++ a.txt', '@@ -1 +1 @@', '-a', '+A', ' b', 'text', '- item', ''].join('\n');
+        expect(summary(diff)).toEqual([['a.txt', 1, 1, [['-a', '+A', ' b']]]]);
+      });
+
+      it('should end a hunk at a text line that starts with "*"', () => {
+        const diff = ['--- a.txt', '+++ a.txt', '@@ -1 +1 @@', '-a', '+A', '* a.c: Fix', '  the build.', ''].join('\n');
+        expect(summary(diff)).toEqual([['a.txt', 1, 1, [['-a', '+A']]]]);
+      });
+
+      it('should not start a file at a changed "-- " line inside a hunk', () => {
+        const diff = ['--- a.sql', '+++ a.sql', '@@ -1,2 +1,2 @@', '--- old', '+++ new', ' x', ''].join('\n');
+        expect(summary(diff)).toEqual([['a.sql', 1, 1, [['--- old', '+++ new', ' x']]]]);
+      });
+
+      it('should not change the file before a commit message', () => {
+        const message = [
+          '',
+          `Explain the ${'long '.repeat(30)}story`,
+          'rename from the old name',
+          'GIT binary patch',
+          '',
+        ];
+        const file = (name: string): string[] => [
+          `diff --git a/${name} b/${name}`,
+          'index 5626abf..814f4a4 100644',
+          `--- a/${name}`,
+          `+++ b/${name}`,
+          '@@ -1 +1,2 @@',
+          ' one',
+          '+two',
+        ];
+        const files = parse([...file('a.txt'), ...message, ...file('b.txt'), ''].join('\n'), {
+          diffMaxLineLength: 100,
+        });
+        const clean = parse([...file('a.txt'), ...file('b.txt'), ''].join('\n'), { diffMaxLineLength: 100 });
+        expect(files).toEqual(clean);
+      });
+
+      it('should not add the commit messages of git log -p --binary to a binary patch before them', () => {
+        const diff = [
+          'diff --git a/a.bin b/a.bin',
+          'index aed2973e4a1ca3dd38f8e2b0b0fa5c0c5e3e9d6b..5c1a2e8a3dcd2b5e2a4e9e1c6bbf2b7f5c0d9e1f 100644',
+          'GIT binary patch',
+          'literal 3',
+          'KcmZPo;A8*+5dZ)H',
+          '',
+          'literal 3',
+          'KcmZQzWMT#Y01f~L',
+          '',
+          'commit 1a410efbd13591db07496601ebc7a059dd55cfe9',
+          '',
+          '    first',
+          '    - item',
+          '',
+        ].join('\n');
+        expect(summary(diff)).toEqual([['a.bin', 0, 0, [[]]]]);
+      });
+
+      it('should not add the text right after a binary file to it', () => {
+        const diff = [
+          'From 1a410efbd13591db07496601ebc7a059dd55cfe9 Mon Sep 17 00:00:00 2001',
+          'Subject: [PATCH] image',
+          '',
+          'diff --git a/a.png b/a.png',
+          'index 5626abf..814f4a4 100644',
+          'Binary files a/a.png and b/a.png differ',
+          '-- ',
+          '2.47.0',
+          '',
+        ].join('\n');
+        expect(summary(diff)).toEqual([['a.png', 0, 0, [[]]]]);
       });
 
       it('should not add the commit messages of git log -p to a binary file before them', () => {
