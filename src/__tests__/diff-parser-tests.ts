@@ -1332,14 +1332,14 @@ describe('DiffParser', () => {
     });
 
     it('should parse a merge of more than two parents', () => {
-      // `git show` of a stash made with `--include-untracked`, which has three parents.
+      // Written by hand: the blank line has lost its three markers.
       const diff =
         'diff --cc f\n' +
-        'index 08fe19c,08fe19c,0000000..12e2da4\n' +
-        'mode 100644,100644,000000..100755\n' +
+        'index 08fe19c,1a2b3c4,5d6e7f8..12e2da4\n' +
+        'mode 100644,100644,100755..100755\n' +
         '--- a/f\n' +
         '+++ b/f\n' +
-        '@@@@ -4,3 -5,3 -0,0 +4,4 @@@@ heading\n' +
+        '@@@@ -4,4 -5,4 -1,2 +4,5 @@@@ heading\n' +
         '  +4\n' +
         '-- 5\n' +
         '+++FIVE\n' +
@@ -1352,9 +1352,9 @@ describe('DiffParser', () => {
         parentCount: 3,
         addedLines: 3,
         deletedLines: 1,
-        checksumBefore: ['08fe19c', '08fe19c', '0000000'],
+        checksumBefore: ['08fe19c', '1a2b3c4', '5d6e7f8'],
         checksumAfter: '12e2da4',
-        oldMode: ['100644', '100644', '000000'],
+        oldMode: ['100644', '100644', '100755'],
         newMode: '100755',
       });
       const [block] = file.blocks;
@@ -1366,6 +1366,16 @@ describe('DiffParser', () => {
         ['insert', undefined, 6, '+++-5'],
         ['context', 5, 7, '   '],
         ['context', 6, 8, '   7'],
+      ]);
+    });
+
+    it('should read one marker per line in an ordinary file after a merge of more than two parents', () => {
+      const diff =
+        'diff --cc f\nindex 1,2,3..4\n--- a/f\n+++ b/f\n@@@@ -1 -1 -1 +1 @@@@\n---a\n+++b\n' +
+        'diff --git a/g b/g\nindex 5..6 100644\n--- a/g\n+++ b/g\n@@ -1,3 +1,3 @@\n -a\n +b\n-c\n+d\n';
+      expect(parse(diff).map(file => [file.isCombined, file.blocks[0].lines.map(line => line.type)])).toEqual([
+        [true, ['delete', 'insert']],
+        [false, ['context', 'context', 'delete', 'insert']],
       ]);
     });
 
