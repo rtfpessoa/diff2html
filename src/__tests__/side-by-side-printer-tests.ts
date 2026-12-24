@@ -571,6 +571,22 @@ describe('SideBySideRenderer line numbers', () => {
 
 describe('line prefixes from a DiffFile', () => {
   it.each([OutputFormatType.LINE_BY_LINE, OutputFormatType.SIDE_BY_SIDE])(
+    'should split off one marker per parent of a merge in %s output',
+    outputFormat => {
+      const diff =
+        'diff --cc f\nindex 1111111,2222222,3333333..4444444\n--- a/f\n+++ b/f\n' +
+        '@@@@ -1,2 -1,2 -1,2 +1,3 @@@@\n   one\n---two\n+++TWO\n++ three\n';
+
+      const lines = html(diff, { outputFormat, matching: 'none' }).match(
+        /<span class="d2h-code-line-prefix">.*<\/span>\s*<span class="d2h-code-line-ctn">.*<\/span>/g,
+      );
+
+      const text = (lines ?? []).map(line => line.replace(/<[^>]*>|\n */g, ''));
+      expect([...new Set(text)].filter(line => line !== '&nbsp;')).toEqual(['   one', '---two', '+++TWO', '++ three']);
+    },
+  );
+
+  it.each([OutputFormatType.LINE_BY_LINE, OutputFormatType.SIDE_BY_SIDE])(
     'should escape a combined line prefix that holds markup in %s output',
     outputFormat => {
       const files = parse('--- a/x.js\n+++ b/x.js\n@@ -1 +1 @@\n-a\n+b\n');

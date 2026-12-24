@@ -184,6 +184,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
   let currentBlock: DiffBlock | null = null;
   let oldLine: number | null = null;
   let newLine: number | null = null;
+  let prefixLength = 1; // marker columns before the content of a hunk line, one per parent
   // lines left in the current hunk, from its header (null when unknown, as the old lines of a combined diff are)
   let oldLinesLeft: number | null = null;
   let newLinesLeft: number | null = null;
@@ -216,8 +217,8 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
 
   /* Combined Diff */
   const combinedDiffStart = /^diff --(?:cc|combined) (.+)/;
-  const combinedIndex = /^index ([\da-z]+),([\da-z]+)\.\.([\da-z]+)/;
-  const combinedMode = /^mode (\d{6}),(\d{6})\.\.(\d{6})/;
+  const combinedIndex = /^index ([\da-z]+(?:,[\da-z]+)+)\.\.([\da-z]+)/;
+  const combinedMode = /^mode (\d{6}(?:,\d{6})+)\.\.(\d{6})/;
   const combinedNewFile = /^new file mode (\d{6})/;
   const combinedDeletedFile = /^deleted file mode (\d{6}),(\d{6})/;
 
@@ -290,22 +291,28 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
      *
      * @@@ from-file-range from-file-range to-file-range @@@
      *
+     * A merge of more parents has one more @ and one more from-file-range for each of them.
+     *
      * number of lines is optional, if omited consider 0
      */
 
     if (currentFile !== null) {
       oldLinesLeft = null;
       newLinesLeft = null;
+      prefixLength = 1;
       if ((values = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@.*/.exec(line))) {
         currentFile.isCombined = false;
         oldLine = parseInt(values[1], 10);
         newLine = parseInt(values[3], 10);
         oldLinesLeft = values[2] === undefined ? 1 : parseInt(values[2], 10);
         newLinesLeft = values[4] === undefined ? 1 : parseInt(values[4], 10);
-      } else if ((values = /^@@@ -(\d+)(?:,\d+)? -(\d+)(?:,\d+)? \+(\d+)(?:,(\d+))? @@@.*/.exec(line))) {
+      } else if ((values = /^(@@@+)((?: -\d+(?:,\d+)?){2,}) \+(\d+)(?:,(\d+))? \1/.exec(line))) {
+        const oldRanges = values[2].trim().split(' ');
+        prefixLength = oldRanges.length;
         currentFile.isCombined = true;
-        oldLine = parseInt(values[1], 10);
-        oldLine2 = parseInt(values[2], 10);
+        currentFile.parentCount = oldRanges.length;
+        oldLine = parseInt(oldRanges[0].slice(1), 10);
+        oldLine2 = parseInt(oldRanges[1].slice(1), 10);
         newLine = parseInt(values[3], 10);
         newLinesLeft = values[4] === undefined ? 1 : parseInt(values[4], 10);
       } else {
@@ -344,11 +351,9 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
       content: line,
     };
 
-    const addedPrefixes = currentFile.isCombined ? ['+ ', ' +', '++'] : ['+'];
-    const deletedPrefixes = currentFile.isCombined ? ['- ', ' -', '--'] : ['-'];
-
-    const isAdded = startsWithAny(line, addedPrefixes);
-    const isDeleted = !isAdded && startsWithAny(line, deletedPrefixes);
+    const prefix = line.slice(0, prefixLength);
+    const isAdded = prefix.includes('+');
+    const isDeleted = !isAdded && prefix.includes('-');
     if (oldLinesLeft !== null && !isAdded) oldLinesLeft--;
     if (newLinesLeft !== null && !isDeleted) newLinesLeft--;
 
@@ -447,7 +452,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
   diffLines.forEach((diffLine, lineIndex) => {
     // A blank context line without its prefix gets it back, so it is read like one that has it.
     const isBlankContext = !diffLine && currentBlock !== null && isBlankContextLine(lineIndex);
-    const missingPrefix = isBlankContext ? (currentFile?.isCombined ? '  ' : ' ') : '';
+    const missingPrefix = isBlankContext ? ' '.repeat(prefixLength) : '';
     const line = missingPrefix || diffLine;
 
     if (isFormatPatch && formatPatchEnvelope.test(line)) {
@@ -693,13 +698,13 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
       currentFile.checksumAfter = values[2];
       if (values[3]) currentFile.mode = values[3];
     } else if ((values = combinedIndex.exec(line))) {
-      // index <parent>,<parent>..<result>
-      currentFile.checksumBefore = [values[1], values[2]];
-      currentFile.checksumAfter = values[3];
+      // index <parent>,<parent>[,<parent>...]..<result>
+      currentFile.checksumBefore = values[1].split(',');
+      currentFile.checksumAfter = values[2];
     } else if ((values = combinedMode.exec(line))) {
-      // mode <parent>,<parent>..<result>
-      currentFile.oldMode = [values[1], values[2]];
-      currentFile.newMode = values[3];
+      // mode <parent>,<parent>[,<parent>...]..<result>
+      currentFile.oldMode = values[1].split(',');
+      currentFile.newMode = values[2];
     } else if ((values = combinedNewFile.exec(line))) {
       currentFile.newFileMode = values[1];
       currentFile.isNew = true;

@@ -1287,6 +1287,7 @@ describe('DiffParser', () => {
             "language": "c",
             "newName": "describe.c",
             "oldName": "describe.c",
+            "parentCount": 2,
           },
         ]
       `);
@@ -1328,6 +1329,44 @@ describe('DiffParser', () => {
         ['readme.txt', 'readme.txt', true, true, 1, 2, [['@@@ -1,3 -1,3 +1,3 @@@', 5]]],
       ]);
       expect([result[0].checksumBefore, result[0].checksumAfter]).toEqual(['258cd57', 'f396ab0']);
+    });
+
+    it('should parse a merge of more than two parents', () => {
+      // `git show` of a stash made with `--include-untracked`, which has three parents.
+      const diff =
+        'diff --cc f\n' +
+        'index 08fe19c,08fe19c,0000000..12e2da4\n' +
+        'mode 100644,100644,000000..100755\n' +
+        '--- a/f\n' +
+        '+++ b/f\n' +
+        '@@@@ -4,3 -5,3 -0,0 +4,4 @@@@ heading\n' +
+        '  +4\n' +
+        '-- 5\n' +
+        '+++FIVE\n' +
+        '+++-5\n' +
+        '\n' +
+        '   7\n';
+      const [file] = parse(diff);
+      expect(file).toMatchObject({
+        isCombined: true,
+        parentCount: 3,
+        addedLines: 3,
+        deletedLines: 1,
+        checksumBefore: ['08fe19c', '08fe19c', '0000000'],
+        checksumAfter: '12e2da4',
+        oldMode: ['100644', '100644', '000000'],
+        newMode: '100755',
+      });
+      const [block] = file.blocks;
+      expect([block.oldStartLine, block.oldStartLine2, block.newStartLine]).toEqual([4, 5, 4]);
+      expect(block.lines.map(line => [line.type, line.oldNumber, line.newNumber, line.content])).toEqual([
+        ['insert', undefined, 4, '  +4'],
+        ['delete', 4, undefined, '-- 5'],
+        ['insert', undefined, 5, '+++FIVE'],
+        ['insert', undefined, 6, '+++-5'],
+        ['context', 5, 7, '   '],
+        ['context', 6, 8, '   7'],
+      ]);
     });
 
     it('should list a binary file of a diff --cc', () => {

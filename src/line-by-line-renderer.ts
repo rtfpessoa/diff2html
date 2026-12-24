@@ -98,7 +98,9 @@ export default class LineByLineRenderer {
 
   generateFileHtml(file: DiffFile, fileIndex = 0): string {
     const matcher = Rematch.newMatcherFn(
-      Rematch.newDistanceFn((e: DiffLine) => renderUtils.deconstructLine(e.content, file.isCombined).content),
+      Rematch.newDistanceFn(
+        (e: DiffLine) => renderUtils.deconstructLine(e.content, file.isCombined, true, file.parentCount).content,
+      ),
     );
 
     return file.blocks
@@ -119,7 +121,12 @@ export default class LineByLineRenderer {
             });
           } else if (contextLines.length) {
             contextLines.forEach(line => {
-              const { prefix, content } = renderUtils.deconstructLine(line.content, file.isCombined);
+              const { prefix, content } = renderUtils.deconstructLine(
+                line.content,
+                file.isCombined,
+                true,
+                file.parentCount,
+              );
               lines += this.generateSingleLineHtml(file, {
                 type: renderUtils.CSSLineClass.CONTEXT,
                 prefix: prefix,
@@ -207,7 +214,14 @@ export default class LineByLineRenderer {
 
       const diff =
         oldLine !== undefined && newLine !== undefined
-          ? renderUtils.diffHighlight(oldLine.content, newLine.content, isCombined, this.config, this.highlightBudget)
+          ? renderUtils.diffHighlight(
+              oldLine.content,
+              newLine.content,
+              isCombined,
+              this.config,
+              this.highlightBudget,
+              file.parentCount,
+            )
           : undefined;
 
       const preparedOldLine =
@@ -220,7 +234,7 @@ export default class LineByLineRenderer {
                     type: renderUtils.CSSLineClass.DELETE_CHANGES,
                   }
                 : {
-                    ...renderUtils.deconstructLine(oldLine.content, isCombined),
+                    ...renderUtils.deconstructLine(oldLine.content, isCombined, true, file.parentCount),
                     type: renderUtils.toCSSClass(oldLine.type),
                   }),
               oldNumber: oldLine.oldNumber,
@@ -238,7 +252,7 @@ export default class LineByLineRenderer {
                     type: renderUtils.CSSLineClass.INSERT_CHANGES,
                   }
                 : {
-                    ...renderUtils.deconstructLine(newLine.content, isCombined),
+                    ...renderUtils.deconstructLine(newLine.content, isCombined, true, file.parentCount),
                     type: renderUtils.toCSSClass(newLine.type),
                   }),
               oldNumber: newLine.oldNumber,
