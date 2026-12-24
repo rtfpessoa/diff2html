@@ -578,10 +578,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
       startFile();
     }
 
-    // The lines after the end of a hunk are skipped until the next hunk or file.
-    if (currentBlock && isHunkOver && !line.startsWith(hunkHeaderPrefix)) {
-      return;
-    }
+    const isAfterHunk = currentBlock !== null && isHunkOver && !line.startsWith(hunkHeaderPrefix);
 
     // Ignore remaining diff for current file if marked as too big
     if (currentFile?.isTooBig) {
@@ -592,7 +589,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
       currentFile &&
       ((typeof config.diffMaxChanges === 'number' &&
         currentFile.addedLines + currentFile.deletedLines > config.diffMaxChanges) ||
-        (typeof config.diffMaxLineLength === 'number' && line.length > config.diffMaxLineLength))
+        (typeof config.diffMaxLineLength === 'number' && !isAfterHunk && line.length > config.diffMaxLineLength))
     ) {
       currentFile.isTooBig = true;
       currentFile.addedLines = 0;
@@ -605,6 +602,11 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
           ? config.diffTooBigMessage(files.length, currentFile)
           : 'Diff too big to be displayed';
       startBlock(message);
+      return;
+    }
+
+    // The lines after the end of a hunk are skipped until the next hunk or file.
+    if (isAfterHunk) {
       return;
     }
 

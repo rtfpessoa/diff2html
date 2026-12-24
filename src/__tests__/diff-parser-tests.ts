@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parse, type DiffParserConfig } from '../diff-parser';
 
 describe('DiffParser', () => {
@@ -3611,6 +3611,20 @@ describe('DiffParser', () => {
           '',
         ].join('\n');
         expect(summary(diff)).toEqual([['a.bin', 0, 0, [[]]]]);
+      });
+
+      it('should count the last change of a hunk for diffMaxChanges when text comes after it', () => {
+        const diff = ['--- a.txt', '+++ a.txt', '@@ -1 +1,3 @@', ' one', '+two', '+three', 'text', ''].join('\n');
+        expect(parse(diff, { diffMaxChanges: 1 }).map(file => file.isTooBig)).toEqual([true]);
+        expect(parse(diff, { diffMaxChanges: 2 }).map(file => file.isTooBig)).toEqual([undefined]);
+      });
+
+      it('should not end a hunk at other text when its header has no line counts', () => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const diff = ['--- a.txt', '+++ a.txt', '@@ bad @@', '-a', 'text', '-c', ''].join('\n');
+        expect(summary(diff)).toEqual([['a.txt', 0, 2, [['-a', '-c']]]]);
+        expect(consoleError).toHaveBeenCalledOnce();
+        consoleError.mockRestore();
       });
 
       it('should not add the text right after a binary file to it', () => {
