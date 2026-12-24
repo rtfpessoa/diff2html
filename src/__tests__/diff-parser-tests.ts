@@ -3511,7 +3511,10 @@ describe('DiffParser', () => {
         expect(summary(diff)).toEqual([['ci.log', 1, 0, [[' get', '+10%']]]]);
       });
 
-      it('should not end a hunk at the rest of a line when a carriage return is the first line break', () => {
+      it.each([
+        ['line feeds', '\n'],
+        ['windows line endings', '\r\n'],
+      ])('should not end a hunk at the rest of a line when a carriage return comes before %s', (_, lineEnding) => {
         const diff = [
           'log 10%\rlog 100%',
           'diff --git a/ci.log b/ci.log',
@@ -3523,7 +3526,7 @@ describe('DiffParser', () => {
           '+y',
           ' z',
           '',
-        ].join('\n');
+        ].join(lineEnding);
         expect(summary(diff)).toEqual([['ci.log', 1, 0, [[' 0%', ' 50%', ' 99%', '+y', ' z']]]]);
       });
 

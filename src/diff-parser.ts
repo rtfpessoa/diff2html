@@ -48,17 +48,8 @@ interface DiffLines {
 function splitDiffLines(diffInput: string): DiffLines {
   const firstLineBreak = /\r\n|\r|\n/.exec(diffInput)?.[0];
   if (firstLineBreak === '\r') {
-    const lines: string[] = [];
-    const isLineRest: boolean[] = [];
-    // Without line feeds, carriage returns are the line endings.
-    const hasLineFeeds = diffInput.includes('\n');
-    for (const piece of diffInput.split(/\r?\n/)) {
-      piece.split('\r').forEach((line, index) => {
-        lines.push(line);
-        isLineRest.push(hasLineFeeds && index > 0);
-      });
-    }
-    return { rawLines: lines, diffLines: lines, isLineRest };
+    const lines = diffInput.split(/\r\n?|\n/);
+    return { rawLines: lines, diffLines: lines, isLineRest: findLineRests(diffInput, lines) };
   }
 
   // Each piece is the text between two line feeds: the carriage returns at its end are line content.
@@ -82,6 +73,20 @@ function splitDiffLines(diffInput: string): DiffLines {
     return end === contentEnds[index] ? diffLines[index] : sliceUpTo(piece, end);
   });
   return { rawLines, diffLines, isLineRest: [] };
+}
+
+/** Finds which of the @lines of @diffInput start after a lone carriage return */
+function findLineRests(diffInput: string, lines: string[]): boolean[] {
+  // Without line feeds, carriage returns are the line endings.
+  if (!diffInput.includes('\n')) return [];
+
+  let lineStart = 0;
+  return lines.map(line => {
+    const isRest = lineStart > 0 && diffInput.charCodeAt(lineStart - 1) === carriageReturn;
+    const lineEnd = lineStart + line.length;
+    lineStart = lineEnd + (diffInput.startsWith('\r\n', lineEnd) ? 2 : 1);
+    return isRest;
+  });
 }
 
 /** Index where the carriage returns at the end of @piece start */
@@ -505,21 +510,25 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
       return;
     }
 
+    if (!line) {
+      return;
+    }
+
     /*
      * Other text after a complete hunk ends it. `git log -p` and `hg export` write the next commit there and `svn diff`
      * the changed properties, and their lines can start like the lines of a hunk.
      *
-     * Not other text: empty lines, the rest of a line with carriage returns inside it, and the `~` that
+     * Empty lines do not end it, and neither do the rest of a line with carriage returns inside it and the `~` that
      * `git diff --word-diff=porcelain` writes for a line break.
      */
     const isContentLine = line.startsWith('+') || line.startsWith('-') || line.startsWith(' ');
-    if (currentBlock && line && !isContentLine && line !== '~' && !isLineRest[lineIndex] && isHunkComplete()) {
+    if (currentBlock && !isContentLine && line !== '~' && !isLineRest[lineIndex] && isHunkComplete()) {
       isHunkOver = true;
     }
 
     // Unmerged paths, and possibly other non-diffable files
     // https://github.com/scottgonzalez/pretty-diff/issues/11
-    if (!line || line.startsWith('*')) {
+    if (line.startsWith('*')) {
       return;
     }
 
