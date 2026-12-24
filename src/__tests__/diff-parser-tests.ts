@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parse, type DiffParserConfig } from '../diff-parser';
 
 describe('DiffParser', () => {
@@ -3276,6 +3276,400 @@ describe('DiffParser', () => {
       expect(file.addedLines).toBe(1);
       expect(file.deletedLines).toBe(0);
       expect(file.blocks[0].lines.map(l => l.content)).toEqual([' a', ' b', '+c']);
+    });
+
+    describe('text after a complete hunk', () => {
+      const summary = (diff: string) =>
+        parse(diff).map(file => [
+          file.newName,
+          file.addedLines,
+          file.deletedLines,
+          file.blocks.map(block => block.lines.map(line => line.content)),
+        ]);
+
+      it('should not add the commit messages of git log -p to the file before them', () => {
+        const diff = [
+          'commit 6dcd4ce23d88e2ee9568ba546c007c63d9131c1b',
+          'Author: Jane Doe <jane@example.com>',
+          'Date:   Wed Dec 23 10:00:00 2026 +0000',
+          '',
+          '    second',
+          '',
+          'diff --git a/a.txt b/a.txt',
+          'index 5626abf..814f4a4 100644',
+          '--- a/a.txt',
+          '+++ b/a.txt',
+          '@@ -1 +1,2 @@',
+          ' one',
+          '+two',
+          '',
+          'commit 1a410efbd13591db07496601ebc7a059dd55cfe9',
+          'Author: Jane Doe <jane@example.com>',
+          'Date:   Tue Dec 22 10:00:00 2026 +0000',
+          '',
+          '    first',
+          '    ',
+          '    - with a list',
+          '',
+          'diff --git a/a.txt b/a.txt',
+          'new file mode 100644',
+          'index 0000000..5626abf',
+          '--- /dev/null',
+          '+++ b/a.txt',
+          '@@ -0,0 +1 @@',
+          '+one',
+          '',
+        ].join('\n');
+        expect(summary(diff)).toEqual([
+          ['a.txt', 1, 0, [[' one', '+two']]],
+          ['a.txt', 1, 0, [['+one']]],
+        ]);
+      });
+
+      it('should not add the commit messages of hg export to the file before them', () => {
+        const diff = [
+          'diff -r 000000000000 -r 1bb6988f01aa a.txt',
+          '--- /dev/null\tThu Jan 01 00:00:00 1970 +0000',
+          '+++ b/a.txt\tWed Dec 23 10:00:00 2026 +0000',
+          '@@ -0,0 +1,1 @@',
+          '+one',
+          '# HG changeset patch',
+          '# User jane',
+          '# Parent  1bb6988f01aa4dbfb5b79b8caa8f66c12f46514e',
+          'second change',
+          '',
+          '- item',
+          '+ other',
+          '',
+          'diff -r 1bb6988f01aa -r bc7bca309279 a.txt',
+          '--- a/a.txt\tWed Dec 23 10:00:00 2026 +0000',
+          '+++ b/a.txt\tWed Dec 23 11:00:00 2026 +0000',
+          '@@ -1,1 +1,2 @@',
+          ' one',
+          '+two',
+          '',
+        ].join('\n');
+        expect(summary(diff)).toEqual([
+          ['a.txt', 1, 0, [['+one']]],
+          ['a.txt', 1, 0, [[' one', '+two']]],
+        ]);
+      });
+
+      it('should not add the properties of svn diff to the file, and list files with only property changes', () => {
+        const properties = (file: string, name: string, value: string): string[] => [
+          '',
+          `Property changes on: ${file}`,
+          '___________________________________________________________________',
+          `Added: ${name}`,
+          '## -0,0 +1 ##',
+          `+${value}`,
+          '\\ No newline at end of property',
+        ];
+        const header = (file: string): string[] => [
+          `Index: ${file}`,
+          '===================================================================',
+          `--- ${file}\t(revision 1)`,
+          `+++ ${file}\t(working copy)`,
+        ];
+        const diff = [
+          ...header('a.txt'),
+          '@@ -1 +1,2 @@',
+          ' one',
+          '+two',
+          ...properties('a.txt', 'svn:eol-style', 'native'),
+          ...header('b.sh'),
+          ...properties('b.sh', 'svn:executable', '*'),
+          ...header('c.sh'),
+          ...properties('c.sh', 'svn:executable', '*'),
+          ...header('d.txt'),
+          '@@ -1 +1,2 @@',
+          ' x',
+          '+y',
+          '',
+        ].join('\n');
+        expect(summary(diff)).toEqual([
+          ['a.txt', 1, 0, [[' one', '+two']]],
+          ['b.sh', 0, 0, []],
+          ['c.sh', 0, 0, []],
+          ['d.txt', 1, 0, [[' x', '+y']]],
+        ]);
+      });
+
+      it('should end a combined hunk at the text after it', () => {
+        const diff = [
+          'diff --cc note',
+          'index 02dc020,9550552..07eb45e',
+          '--- a/note',
+          '+++ b/note',
+          '@@@ -1,1 -1,1 +1,1 @@@',
+          '- left',
+          ' -right',
+          '++both',
+          '',
+          'commit 1a410efbd13591db07496601ebc7a059dd55cfe9',
+          '',
+          '    first',
+          '',
+        ].join('\n');
+        expect(summary(diff)).toEqual([['note', 1, 2, [['- left', ' -right', '++both']]]]);
+      });
+
+      it('should keep the hunks after the text in the same file', () => {
+        const diff = [
+          '--- a.txt',
+          '+++ a.txt',
+          '@@ -1 +1 @@',
+          '-a',
+          '+A',
+          'A note about the hunk above:',
+          '  not a context line',
+          '@@ -9 +9 @@',
+          '-i',
+          '+I',
+          '',
+        ].join('\n');
+        expect(summary(diff)).toEqual([
+          [
+            'a.txt',
+            2,
+            2,
+            [
+              ['-a', '+A'],
+              ['-i', '+I'],
+            ],
+          ],
+        ]);
+      });
+
+      it('should keep reading a hunk with more lines than its header counts', () => {
+        const diff = ['--- a.txt', '+++ a.txt', '@@ -1 +1 @@', '-a', '+A', ' b', '+c', ''].join('\n');
+        expect(summary(diff)).toEqual([['a.txt', 2, 1, [['-a', '+A', ' b', '+c']]]]);
+      });
+
+      it('should keep reading a hunk with more lines than its header counts after an empty line', () => {
+        const diff = ['--- a.txt', '+++ a.txt', '@@ -1 +1 @@', '-a', '+A', '', ' b', '+c', ''].join('\n');
+        expect(summary(diff)).toEqual([['a.txt', 2, 1, [['-a', '+A', ' b', '+c']]]]);
+      });
+
+      it('should not end a hunk at other text while lines of either side are left', () => {
+        const diff = ['--- a.txt', '+++ a.txt', '@@ -1,3 +1,2 @@', ' a', 'text', ' b', 'text', '-c', ''].join('\n');
+        expect(summary(diff)).toEqual([['a.txt', 0, 1, [[' a', ' b', '-c']]]]);
+      });
+
+      it('should list the first files of svn diff when only their properties changed', () => {
+        const file = (name: string): string[] => [
+          `Index: ${name}`,
+          '===================================================================',
+          `--- ${name}\t(revision 1)`,
+          `+++ ${name}\t(working copy)`,
+          '',
+          `Property changes on: ${name}`,
+          '___________________________________________________________________',
+          'Added: svn:executable',
+          '## -0,0 +1 ##',
+          '+*',
+        ];
+        const diff = [...file('a.sh'), ...file('b.sh'), ''].join('\n');
+        expect(summary(diff)).toEqual([
+          ['a.sh', 0, 0, []],
+          ['b.sh', 0, 0, []],
+        ]);
+      });
+
+      it('should not end a hunk at the rest of a line with carriage returns inside it', () => {
+        const diff = [
+          'diff --git a/ci.log b/ci.log',
+          'index 7b0dd0d..5f2ad3d 100644',
+          '--- a/ci.log',
+          '+++ b/ci.log',
+          '@@ -1,4 +1,5 @@',
+          ' get',
+          ' \r  0%\r  50%\r  99%\r100%\rdone',
+          ' x',
+          '+y',
+          ' z',
+          '',
+        ].join('\n');
+        expect(summary(diff)).toEqual([['ci.log', 1, 0, [[' get', ' ', '  0%', '  50%', '  99%', ' x', '+y', ' z']]]]);
+      });
+
+      it('should end a hunk at the text after a last line with carriage returns inside it', () => {
+        const diff = [
+          'diff --git a/ci.log b/ci.log',
+          'index 7b0dd0d..5f2ad3d 100644',
+          '--- a/ci.log',
+          '+++ b/ci.log',
+          '@@ -1 +1,2 @@',
+          ' get',
+          '+10%\rdone',
+          '',
+          'commit 1a410efbd13591db07496601ebc7a059dd55cfe9',
+          '',
+          '    first',
+          '',
+        ].join('\n');
+        expect(summary(diff)).toEqual([['ci.log', 1, 0, [[' get', '+10%']]]]);
+      });
+
+      it.each([
+        ['line feeds', '\n'],
+        ['windows line endings', '\r\n'],
+      ])('should not end a hunk at the rest of a line when a carriage return comes before %s', (_, lineEnding) => {
+        const diff = [
+          'log 10%\rlog 100%',
+          'diff --git a/ci.log b/ci.log',
+          'index 7b0dd0d..5f2ad3d 100644',
+          '--- a/ci.log',
+          '+++ b/ci.log',
+          '@@ -1,2 +1,3 @@',
+          ' 0%\r 50%\r 99%\rdone',
+          '+y',
+          ' z',
+          '',
+        ].join(lineEnding);
+        expect(summary(diff)).toEqual([['ci.log', 1, 0, [[' 0%', ' 50%', ' 99%', '+y', ' z']]]]);
+      });
+
+      it('should end a hunk at the text after it when all line breaks are carriage returns', () => {
+        const diff = ['--- a.txt', '+++ a.txt', '@@ -1 +1 @@', '-a', '+A', 'text', '- item', ''].join('\r');
+        expect(summary(diff)).toEqual([['a.txt', 1, 1, [['-a', '+A']]]]);
+      });
+
+      it('should not end a hunk at the line breaks of git diff --word-diff=porcelain', () => {
+        const diff = [
+          'diff --git a/w b/w',
+          'index add38ef..9ee8f25 100644',
+          '--- a/w',
+          '+++ b/w',
+          '@@ -1,2 +1,2 @@',
+          ' a ',
+          '-b',
+          '+X',
+          '  c',
+          '~',
+          ' d ',
+          '-e',
+          '+Y',
+          '  f',
+          '~',
+          '',
+        ].join('\n');
+        expect(summary(diff)).toEqual([['w', 2, 2, [[' a ', '-b', '+X', '  c', ' d ', '-e', '+Y', '  f']]]]);
+      });
+
+      it('should end a hunk with more lines than its header counts at the text after it', () => {
+        const diff = ['--- a.txt', '+++ a.txt', '@@ -1 +1 @@', '-a', '+A', ' b', 'text', '- item', ''].join('\n');
+        expect(summary(diff)).toEqual([['a.txt', 1, 1, [['-a', '+A', ' b']]]]);
+      });
+
+      it('should end a hunk at a text line that starts with "*"', () => {
+        const diff = ['--- a.txt', '+++ a.txt', '@@ -1 +1 @@', '-a', '+A', '* a.c: Fix', '  the build.', ''].join('\n');
+        expect(summary(diff)).toEqual([['a.txt', 1, 1, [['-a', '+A']]]]);
+      });
+
+      it('should not start a file at a changed "-- " line inside a hunk', () => {
+        const diff = ['--- a.sql', '+++ a.sql', '@@ -1,2 +1,2 @@', '--- old', '+++ new', ' x', ''].join('\n');
+        expect(summary(diff)).toEqual([['a.sql', 1, 1, [['--- old', '+++ new', ' x']]]]);
+      });
+
+      it('should not change the file before a commit message', () => {
+        const message = [
+          '',
+          `Explain the ${'long '.repeat(30)}story`,
+          'rename from the old name',
+          'GIT binary patch',
+          '',
+        ];
+        const file = (name: string): string[] => [
+          `diff --git a/${name} b/${name}`,
+          'index 5626abf..814f4a4 100644',
+          `--- a/${name}`,
+          `+++ b/${name}`,
+          '@@ -1 +1,2 @@',
+          ' one',
+          '+two',
+        ];
+        const files = parse([...file('a.txt'), ...message, ...file('b.txt'), ''].join('\n'), {
+          diffMaxLineLength: 100,
+        });
+        const clean = parse([...file('a.txt'), ...file('b.txt'), ''].join('\n'), { diffMaxLineLength: 100 });
+        expect(files).toEqual(clean);
+      });
+
+      it('should not add the commit messages of git log -p --binary to a binary patch before them', () => {
+        const diff = [
+          'diff --git a/a.bin b/a.bin',
+          'index aed2973e4a1ca3dd38f8e2b0b0fa5c0c5e3e9d6b..5c1a2e8a3dcd2b5e2a4e9e1c6bbf2b7f5c0d9e1f 100644',
+          'GIT binary patch',
+          'literal 3',
+          'KcmZPo;A8*+5dZ)H',
+          '',
+          'literal 3',
+          'KcmZQzWMT#Y01f~L',
+          '',
+          'commit 1a410efbd13591db07496601ebc7a059dd55cfe9',
+          '',
+          '    first',
+          '    - item',
+          '',
+        ].join('\n');
+        expect(summary(diff)).toEqual([['a.bin', 0, 0, [[]]]]);
+      });
+
+      it('should count the last change of a hunk for diffMaxChanges when text comes after it', () => {
+        const diff = ['--- a.txt', '+++ a.txt', '@@ -1 +1,3 @@', ' one', '+two', '+three', 'text', ''].join('\n');
+        expect(parse(diff, { diffMaxChanges: 1 }).map(file => file.isTooBig)).toEqual([true]);
+        expect(parse(diff, { diffMaxChanges: 2 }).map(file => file.isTooBig)).toEqual([undefined]);
+      });
+
+      it('should not end a hunk at other text when its header has no line counts', () => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const diff = ['--- a.txt', '+++ a.txt', '@@ bad @@', '-a', 'text', '-c', ''].join('\n');
+        expect(summary(diff)).toEqual([['a.txt', 0, 2, [['-a', '-c']]]]);
+        expect(consoleError).toHaveBeenCalledOnce();
+        consoleError.mockRestore();
+      });
+
+      it('should not add the text right after a binary file to it', () => {
+        const diff = [
+          'From 1a410efbd13591db07496601ebc7a059dd55cfe9 Mon Sep 17 00:00:00 2001',
+          'Subject: [PATCH] image',
+          '',
+          'diff --git a/a.png b/a.png',
+          'index 5626abf..814f4a4 100644',
+          'Binary files a/a.png and b/a.png differ',
+          '-- ',
+          '2.47.0',
+          '',
+        ].join('\n');
+        expect(summary(diff)).toEqual([['a.png', 0, 0, [[]]]]);
+      });
+
+      it('should not add the commit messages of git log -p to a binary file before them', () => {
+        const diff = [
+          'diff --git a/a.png b/a.png',
+          'index 5626abf..814f4a4 100644',
+          'Binary files a/a.png and b/a.png differ',
+          '',
+          'commit 1a410efbd13591db07496601ebc7a059dd55cfe9',
+          'Author: Jane Doe <jane@example.com>',
+          '',
+          '    first',
+          '',
+          'diff --git a/a.txt b/a.txt',
+          'index 5626abf..814f4a4 100644',
+          '--- a/a.txt',
+          '+++ b/a.txt',
+          '@@ -1 +1,2 @@',
+          ' one',
+          '+two',
+          '',
+        ].join('\n');
+        expect(summary(diff)).toEqual([
+          ['a.png', 0, 0, [[]]],
+          ['a.txt', 1, 0, [[' one', '+two']]],
+        ]);
+      });
     });
 
     it('should parse a deleted line that starts with "-- " at the end of a diff without a final line break', () => {
