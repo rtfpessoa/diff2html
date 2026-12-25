@@ -2886,6 +2886,65 @@ describe('DiffParser', () => {
       });
     });
 
+    describe('lines that are longer than `diffMaxLineLength`', () => {
+      const tooBig = (diff: string): (boolean | undefined)[] =>
+        parse(diff, { diffMaxLineLength: 30 }).map(file => file.isTooBig);
+      const long = 'x'.repeat(40);
+
+      it.each([
+        ['a file that only changed its mode', 'diff --git a/f b/f\nold mode 100644\nnew mode 100755\n'],
+        ['a new empty file', 'diff --git a/f b/f\nnew file mode 100644\nindex 0000000..e69de29\n'],
+        ['a renamed file', 'diff --git a/f b/g\nsimilarity index 100%\nrename from f\nrename to g\n'],
+      ])('should not count the text after %s', (_, file) => {
+        // `git log -p`: the message of the next commit comes after the file.
+        const text = `\ncommit 4cfe79c\n\n    ${long}\n`;
+        expect(parse(file + text, { diffMaxLineLength: 30 })).toEqual(parse(file));
+      });
+
+      it('should not count the header of a file with a long name', () => {
+        const names = `--- a/${long}\n+++ b/${long}\n`;
+        expect(tooBig(`diff --git a/${long} b/${long}\n${names}@@ -1 +1 @@\n-a\n+b\n`)).toEqual([undefined]);
+        expect(tooBig(`${names}@@ -1 +1 @@\n-a\n+b\n`)).toEqual([undefined]);
+      });
+
+      it.each([
+        ['a changed line', `@@ -1 +1 @@\n-a\n+${long}\n`],
+        ['a context line', `@@ -1,2 +1,2 @@\n ${long}\n-a\n+b\n`],
+        ['the header of the first hunk', `@@ -1 +1 @@ ${long}\n-a\n+b\n`],
+        ['the header of a later hunk', `@@ -1 +1 @@\n-a\n+b\n@@ -9 +9 @@ ${long}\n-a\n+b\n`],
+      ])('should count %s', (_, hunks) => {
+        expect(tooBig(`diff --git a/f b/f\n--- a/f\n+++ b/f\n${hunks}`)).toEqual([true]);
+        expect(tooBig(`--- a/f\n+++ b/f\n${hunks}`)).toEqual([true]);
+      });
+    });
+
+    describe('a file without hunks after a unified file that is too big', () => {
+      // `svn diff`: only the properties of the second file changed.
+      const header = (path: string): string => `--- ${path}\t(revision 1)\n+++ ${path}\t(working copy)\n`;
+      const svnFile = (path: string): string => `Index: ${path}\n${'='.repeat(67)}\n${header(path)}`;
+      const propertyChange = '\nProperty changes on: b\n___\nAdded: svn:eol-style\n';
+      const summary = (diff: string): unknown[] =>
+        parse(diff, { diffMaxChanges: 1 }).map(file => [file.newName, file.isTooBig, file.blocks.length]);
+
+      it.each([
+        ['at the last line', '@@ -1 +1,3 @@\n x\n+1\n+2\n'],
+        ['before the last line', '@@ -1,2 +1,4 @@\n+1\n+2\n x\n y\n'],
+        ['before the last hunk', '@@ -1 +1,3 @@\n x\n+1\n+2\n@@ -5,2 +7,2 @@\n x\n-1\n+2\n'],
+      ])('should be parsed when the first file is too big %s', (_, hunks) => {
+        expect(summary(svnFile('a') + hunks + svnFile('b') + propertyChange)).toEqual([
+          ['a', true, 1],
+          ['b', undefined, 0],
+        ]);
+      });
+
+      it.each([
+        ['the same hunk', '@@ -1,3 +1,4 @@\n+1\n+2\n x\n--- c\n+++ d\n y\n'],
+        ['a later hunk', '@@ -1 +1,3 @@\n+1\n+2\n x\n@@ -5,2 +7,2 @@\n--- c\n+++ d\n x\n'],
+      ])('should not be read from changed lines that look like a file header in %s', (_, hunks) => {
+        expect(summary(svnFile('a') + hunks)).toEqual([['a', true, 1]]);
+      });
+    });
+
     it('should work when `diffMaxLineLength` is set and excedeed', () => {
       const diff =
         'diff --git a/src/core/init.js b/src/core/init.js\n' +
