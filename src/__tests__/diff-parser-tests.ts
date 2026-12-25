@@ -2918,6 +2918,33 @@ describe('DiffParser', () => {
       });
     });
 
+    describe('a file without hunks after a unified file that is too big', () => {
+      // `svn diff`: only the properties of the second file changed.
+      const header = (path: string): string => `--- ${path}\t(revision 1)\n+++ ${path}\t(working copy)\n`;
+      const svnFile = (path: string): string => `Index: ${path}\n${'='.repeat(67)}\n${header(path)}`;
+      const propertyChange = '\nProperty changes on: b\n___\nAdded: svn:eol-style\n';
+      const summary = (diff: string): unknown[] =>
+        parse(diff, { diffMaxChanges: 1 }).map(file => [file.newName, file.isTooBig, file.blocks.length]);
+
+      it.each([
+        ['at the last line', '@@ -1 +1,3 @@\n x\n+1\n+2\n'],
+        ['before the last line', '@@ -1,2 +1,4 @@\n+1\n+2\n x\n y\n'],
+        ['before the last hunk', '@@ -1 +1,3 @@\n x\n+1\n+2\n@@ -5,2 +7,2 @@\n x\n-1\n+2\n'],
+      ])('should be parsed when the first file is too big %s', (_, hunks) => {
+        expect(summary(svnFile('a') + hunks + svnFile('b') + propertyChange)).toEqual([
+          ['a', true, 1],
+          ['b', undefined, 0],
+        ]);
+      });
+
+      it.each([
+        ['the same hunk', '@@ -1,3 +1,4 @@\n+1\n+2\n x\n--- c\n+++ d\n y\n'],
+        ['a later hunk', '@@ -1 +1,3 @@\n+1\n+2\n x\n@@ -5,2 +7,2 @@\n--- c\n+++ d\n x\n'],
+      ])('should not be read from changed lines that look like a file header in %s', (_, hunks) => {
+        expect(summary(svnFile('a') + hunks)).toEqual([['a', true, 1]]);
+      });
+    });
+
     it('should work when `diffMaxLineLength` is set and excedeed', () => {
       const diff =
         'diff --git a/src/core/init.js b/src/core/init.js\n' +

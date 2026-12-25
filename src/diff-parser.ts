@@ -569,9 +569,17 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
      *
      * Empty lines do not end it, and neither do the rest of a line with carriage returns inside it and the `~` that
      * `git diff --word-diff=porcelain` writes for a line break.
+     *
+     * The lines of a file that is too big are not counted, so there any other text ends the hunk.
      */
     const isContentLine = line.startsWith('+') || line.startsWith('-') || line.startsWith(' ');
-    if (currentBlock && !isContentLine && line !== '~' && !isLineRest[lineIndex] && isHunkComplete()) {
+    if (
+      currentBlock &&
+      !isContentLine &&
+      line !== '~' &&
+      !isLineRest[lineIndex] &&
+      (currentFile?.isTooBig || isHunkComplete())
+    ) {
       isHunkOver = true;
     }
 
@@ -647,6 +655,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
 
     // Ignore remaining diff for current file if marked as too big
     if (currentFile?.isTooBig) {
+      if (line.startsWith(hunkHeaderPrefix)) isHunkOver = false;
       return;
     }
 
