@@ -1432,6 +1432,35 @@ describe('DiffParser', () => {
       ]);
     });
 
+    it.each([
+      ['changed mode', ['index 2830a8c,7f33027..e433689', 'mode 100644,100644..100755', '--- a/f', '+++ b/f']],
+      ['is new', ['index 0000000,0000000..e69de29', 'new file mode 100644', '--- /dev/null', '+++ b/f']],
+      ['is deleted', ['index e69de29,e69de29..0000000', 'deleted file mode 100644,100644', '--- a/f', '+++ /dev/null']],
+    ])('should not add the text after a merge file without hunks that %s to it', (_, header) => {
+      // `git log --cc -p`: the next commit comes after the file.
+      const merge = ['diff --cc f', ...header, ''].join('\n');
+      const nextCommit = ['', 'commit 4cfe79c82f7275baf5d81b4eb1be84defa50f0bc', '', '    main work', '', ''].join(
+        '\n',
+      );
+      const nextFile = 'diff --git a/g b/g\nindex 5..6 100644\n--- a/g\n+++ b/g\n@@ -1 +1 @@\n-a\n+b\n';
+
+      const [file] = parse(merge);
+      expect(file.blocks).toEqual([]);
+      expect(parse(merge + nextCommit + nextFile)).toEqual([file, ...parse(nextFile)]);
+    });
+
+    it.each([
+      ['rename from the old API'],
+      ['copy to clipboard'],
+      ['Binary files differ'],
+      ['@@ marker subject'],
+      ['a subject that is longer than the limit'],
+    ])('should not read the text "%s" after a merge file without hunks as part of it', subject => {
+      // `git log --cc -p --format=%s` does not indent the subject of the next commit.
+      const merge = 'diff --cc f\nmode 100644,100644..100755\n--- a/f\n+++ b/f\n';
+      expect(parse(`${merge}${subject}\n`, { diffMaxLineLength: 30 })).toEqual(parse(merge));
+    });
+
     // `git show --format=` of a merge where both parents changed the same lines, the side parent 3 lines lower.
     const combinedDiff =
       'diff --cc note.txt\n' +

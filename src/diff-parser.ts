@@ -208,6 +208,8 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
   let newLinesLeft: number | null = null;
   // whether other text came after the last line of the current hunk, so the lines after it are not part of the hunk
   let isHunkOver = false;
+  // whether the current git file started with `diff --cc` or `diff --combined`
+  let isCombinedFile = false;
 
   let possibleOldName: string | null = null;
   let possibleNewName: string | null = null;
@@ -568,6 +570,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
       }
 
       currentFile.isGitDiff = true;
+      isCombinedFile = !line.startsWith('diff --git');
       return;
     }
 
@@ -601,6 +604,12 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
         (!currentBlock || isHunkOver || lineAt(lineIndex + 2).startsWith(hunkHeaderPrefix)))
     ) {
       startFile();
+    }
+
+    // A combined file has no hunk when only its mode changed. Its `+++` line is the last one of its header, so other text
+    // after that line is not part of the file. Its hunks start with one more @ than it has parents.
+    if (isCombinedFile && currentFile?.newName && !currentBlock && !line.startsWith('@@@')) {
+      return;
     }
 
     const isAfterHunk = currentBlock !== null && isHunkOver && !line.startsWith(hunkHeaderPrefix);
