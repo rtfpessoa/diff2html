@@ -11,7 +11,8 @@ export enum LineType {
 
 export interface DiffLineDeleted {
   type: LineType.DELETE;
-  oldNumber: number;
+  /** Undefined in a combined diff when the first parent does not have the line. */
+  oldNumber: number | undefined;
   newNumber: undefined;
 }
 

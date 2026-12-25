@@ -1165,7 +1165,7 @@ describe('DiffParser', () => {
                   {
                     "content": " -static void describe(struct commit *cmit, int last_one)",
                     "newNumber": undefined,
-                    "oldNumber": 102,
+                    "oldNumber": undefined,
                     "type": "delete",
                   },
                   {
@@ -1177,7 +1177,7 @@ describe('DiffParser', () => {
                   {
                     "content": "  {",
                     "newNumber": 102,
-                    "oldNumber": 103,
+                    "oldNumber": 102,
                     "type": "context",
                   },
                   {
@@ -1195,25 +1195,25 @@ describe('DiffParser', () => {
                   {
                     "content": "   struct commit_list *list;",
                     "newNumber": 105,
-                    "oldNumber": 104,
+                    "oldNumber": 105,
                     "type": "context",
                   },
                   {
                     "content": "   static int initialized = 0;",
                     "newNumber": 106,
-                    "oldNumber": 105,
+                    "oldNumber": 106,
                     "type": "context",
                   },
                   {
                     "content": "   struct commit_name *n;",
                     "newNumber": 107,
-                    "oldNumber": 106,
+                    "oldNumber": 107,
                     "type": "context",
                   },
                   {
                     "content": "  ",
                     "newNumber": 108,
-                    "oldNumber": 107,
+                    "oldNumber": 108,
                     "type": "context",
                   },
                   {
@@ -1255,19 +1255,19 @@ describe('DiffParser', () => {
                   {
                     "content": "   if (!initialized) {",
                     "newNumber": 115,
-                    "oldNumber": 108,
+                    "oldNumber": 115,
                     "type": "context",
                   },
                   {
                     "content": "       initialized = 1;",
                     "newNumber": 116,
-                    "oldNumber": 109,
+                    "oldNumber": 116,
                     "type": "context",
                   },
                   {
                     "content": "       for_each_ref(get_name);",
                     "newNumber": 117,
-                    "oldNumber": 110,
+                    "oldNumber": 117,
                     "type": "context",
                   },
                 ],
@@ -1478,6 +1478,37 @@ describe('DiffParser', () => {
         ['@@@ -18,7 -21,7 +21,7 @@@ line 1', 18, 21],
       ]);
       expect(next.blocks.map(block => [block.header, block.oldStartLine2])).toEqual(nextBlocks);
+    });
+
+    it('should number the old lines of a combined diff by the lines of the first parent', () => {
+      // `git show` of a merge. The first parent has the lines a, ours, b, both, c, d.
+      const diff =
+        'diff --cc f\n' +
+        'index 1a2f9b1,8d4e2c7..5c3a7e0\n' +
+        '--- a/f\n' +
+        '+++ b/f\n' +
+        '@@@ -1,6 -1,7 +1,7 @@@\n' +
+        '  a\n' +
+        ' +ours\n' +
+        '  b\n' +
+        ' -theirs\n' +
+        '--both\n' +
+        '++merged\n' +
+        '  c\n' +
+        '+ added by theirs\n' +
+        '  d\n';
+      const [file] = parse(diff);
+      expect(file.blocks[0].lines.map(line => [line.content, line.oldNumber, line.newNumber])).toEqual([
+        ['  a', 1, 1],
+        [' +ours', undefined, 2],
+        ['  b', 3, 3],
+        [' -theirs', undefined, undefined],
+        ['--both', 4, undefined],
+        ['++merged', undefined, 4],
+        ['  c', 5, 5],
+        ['+ added by theirs', undefined, 6],
+        ['  d', 6, 7],
+      ]);
     });
 
     it('should parse the parent and result modes and hashes of a combined diff', () => {

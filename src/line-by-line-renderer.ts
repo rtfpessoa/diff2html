@@ -225,7 +225,7 @@ export default class LineByLineRenderer {
           : undefined;
 
       const preparedOldLine =
-        oldLine !== undefined && oldLine.oldNumber !== undefined
+        oldLine !== undefined
           ? {
               ...(diff !== undefined
                 ? {

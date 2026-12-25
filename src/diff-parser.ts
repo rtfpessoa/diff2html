@@ -384,6 +384,11 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     if (oldLinesLeft !== null && !isAdded) oldLinesLeft--;
     if (newLinesLeft !== null && !isDeleted) newLinesLeft--;
 
+    // The first column is for the first parent, the one that the old line numbers are for. In a combined diff ` +` adds
+    // a line that the first parent already has, and ` -` deletes one that only another parent has.
+    const isInOldFile = isAdded ? line.startsWith(' ') : !isDeleted || line.startsWith('-');
+    const oldNumber = isInOldFile ? oldLine++ : undefined;
+
     if (isAdded) {
       currentFile.addedLines++;
       currentLine.type = LineType.INSERT;
@@ -392,11 +397,11 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     } else if (isDeleted) {
       currentFile.deletedLines++;
       currentLine.type = LineType.DELETE;
-      currentLine.oldNumber = oldLine++;
+      currentLine.oldNumber = oldNumber;
       currentLine.newNumber = undefined;
     } else {
       currentLine.type = LineType.CONTEXT;
-      currentLine.oldNumber = oldLine++;
+      currentLine.oldNumber = oldNumber;
       currentLine.newNumber = newLine++;
     }
     currentBlock.lines.push(currentLine);
