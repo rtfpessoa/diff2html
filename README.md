@@ -120,8 +120,8 @@ Below you can find more details and examples about each option.
 
 diff2html accepts the text contents of a
 [unified diff](https://www.gnu.org/software/diffutils/manual/html_node/Unified-Format.html) or the superset format git
-diff (https://git-scm.com/docs/git-diff) (not combined or word diff). To provide multiples files as input just
-concatenate the diffs (just like the output of git diff).
+diff (https://git-scm.com/docs/git-diff), including the combined diffs of merges (not word diff). To provide multiples
+files as input just concatenate the diffs (just like the output of git diff).
 
 ## Diff2HtmlUI Usage
 
