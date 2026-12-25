@@ -107,7 +107,9 @@ export default class SideBySideRenderer {
 
   generateFileHtml(file: DiffFile, fileIndex = 0): FileHtml {
     const matcher = Rematch.newMatcherFn(
-      Rematch.newDistanceFn((e: DiffLine) => renderUtils.deconstructLine(e.content, file.isCombined).content),
+      Rematch.newDistanceFn(
+        (e: DiffLine) => renderUtils.deconstructLine(e.content, file.isCombined, true, file.parentCount).content,
+      ),
     );
 
     return file.blocks
@@ -120,13 +122,18 @@ export default class SideBySideRenderer {
         this.applyLineGroupping(block).forEach(([contextLines, oldLines, newLines]) => {
           if (oldLines.length && newLines.length && !contextLines.length) {
             this.applyRematchMatching(oldLines, newLines, matcher).map(([oldLines, newLines]) => {
-              const { left, right } = this.processChangedLines(file.isCombined, oldLines, newLines);
+              const { left, right } = this.processChangedLines(file.isCombined, oldLines, newLines, file.parentCount);
               fileHtml.left += left;
               fileHtml.right += right;
             });
           } else if (contextLines.length) {
             contextLines.forEach(line => {
-              const { prefix, content } = renderUtils.deconstructLine(line.content, file.isCombined);
+              const { prefix, content } = renderUtils.deconstructLine(
+                line.content,
+                file.isCombined,
+                true,
+                file.parentCount,
+              );
               const { left, right } = this.generateLineHtml(
                 {
                   type: renderUtils.CSSLineClass.CONTEXT,
@@ -146,7 +153,7 @@ export default class SideBySideRenderer {
               this.appendNoNewlineHtml(fileHtml, line.noNewline, line.noNewline);
             });
           } else if (oldLines.length || newLines.length) {
-            const { left, right } = this.processChangedLines(file.isCombined, oldLines, newLines);
+            const { left, right } = this.processChangedLines(file.isCombined, oldLines, newLines, file.parentCount);
             fileHtml.left += left;
             fileHtml.right += right;
           } else {
@@ -227,7 +234,7 @@ export default class SideBySideRenderer {
     });
   }
 
-  processChangedLines(isCombined: boolean, oldLines: DiffLine[], newLines: DiffLine[]): FileHtml {
+  processChangedLines(isCombined: boolean, oldLines: DiffLine[], newLines: DiffLine[], parentCount?: number): FileHtml {
     const fileHtml = {
       right: '',
       left: '',
@@ -240,7 +247,14 @@ export default class SideBySideRenderer {
 
       const diff =
         oldLine !== undefined && newLine !== undefined
-          ? renderUtils.diffHighlight(oldLine.content, newLine.content, isCombined, this.config, this.highlightBudget)
+          ? renderUtils.diffHighlight(
+              oldLine.content,
+              newLine.content,
+              isCombined,
+              this.config,
+              this.highlightBudget,
+              parentCount,
+            )
           : undefined;
 
       const preparedOldLine =
@@ -253,7 +267,7 @@ export default class SideBySideRenderer {
                     type: renderUtils.CSSLineClass.DELETE_CHANGES,
                   }
                 : {
-                    ...renderUtils.deconstructLine(oldLine.content, isCombined),
+                    ...renderUtils.deconstructLine(oldLine.content, isCombined, true, parentCount),
                     type: renderUtils.toCSSClass(oldLine.type),
                   }),
               number: oldLine.oldNumber,
@@ -270,7 +284,7 @@ export default class SideBySideRenderer {
                     type: renderUtils.CSSLineClass.INSERT_CHANGES,
                   }
                 : {
-                    ...renderUtils.deconstructLine(newLine.content, isCombined),
+                    ...renderUtils.deconstructLine(newLine.content, isCombined, true, parentCount),
                     type: renderUtils.toCSSClass(newLine.type),
                   }),
               number: newLine.newNumber,

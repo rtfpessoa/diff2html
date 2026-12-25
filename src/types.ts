@@ -52,6 +52,8 @@ export interface DiffFile extends DiffFileName {
   addedLines: number;
   deletedLines: number;
   isCombined: boolean;
+  /** The number of parents in a combined diff, two when missing. */
+  parentCount?: number;
   isGitDiff: boolean;
   language: string;
   blocks: DiffBlock[];

@@ -1287,6 +1287,7 @@ describe('DiffParser', () => {
             "language": "c",
             "newName": "describe.c",
             "oldName": "describe.c",
+            "parentCount": 2,
           },
         ]
       `);
@@ -1328,6 +1329,80 @@ describe('DiffParser', () => {
         ['readme.txt', 'readme.txt', true, true, 1, 2, [['@@@ -1,3 -1,3 +1,3 @@@', 5]]],
       ]);
       expect([result[0].checksumBefore, result[0].checksumAfter]).toEqual(['258cd57', 'f396ab0']);
+    });
+
+    it('should parse a merge of more than two parents', () => {
+      // Written by hand: the blank line has lost its three markers.
+      const diff =
+        'diff --cc f\n' +
+        'index 08fe19c,1a2b3c4,5d6e7f8..12e2da4\n' +
+        'mode 100644,100644,100755..100755\n' +
+        '--- a/f\n' +
+        '+++ b/f\n' +
+        '@@@@ -4,4 -5,4 -1,2 +4,5 @@@@ heading\n' +
+        '  +4\n' +
+        '-- 5\n' +
+        '+++FIVE\n' +
+        '+++-5\n' +
+        '\n' +
+        '   7\n';
+      const [file] = parse(diff);
+      expect(file).toMatchObject({
+        isCombined: true,
+        parentCount: 3,
+        addedLines: 3,
+        deletedLines: 1,
+        checksumBefore: ['08fe19c', '1a2b3c4', '5d6e7f8'],
+        checksumAfter: '12e2da4',
+        oldMode: ['100644', '100644', '100755'],
+        newMode: '100755',
+      });
+      const [block] = file.blocks;
+      expect([block.oldStartLine, block.oldStartLine2, block.newStartLine]).toEqual([4, 5, 4]);
+      expect(block.lines.map(line => [line.type, line.newNumber, line.content])).toEqual([
+        ['insert', 4, '  +4'],
+        ['delete', undefined, '-- 5'],
+        ['insert', 5, '+++FIVE'],
+        ['insert', 6, '+++-5'],
+        ['context', 7, '   '],
+        ['context', 8, '   7'],
+      ]);
+    });
+
+    it('should number the lines of the first parent in a merge of more than two parents', () => {
+      // `git show` of a merge. The first parent has the lines a, b, both, c, d.
+      const diff =
+        'diff --cc f\n' +
+        'index 95bbec4,5441587,6372083..d68dd40\n' +
+        '--- a/f\n' +
+        '+++ b/f\n' +
+        '@@@@ -1,5 -1,6 -1,3 +1,4 @@@@\n' +
+        '   a\n' +
+        '  +b\n' +
+        ' - theirs\n' +
+        '-- both\n' +
+        '   c\n' +
+        '   d\n';
+      const [file] = parse(diff);
+      // Only the second parent has `theirs`, so it has no number of the first parent to check.
+      const firstParentLines = file.blocks[0].lines.filter(line => line.content !== ' - theirs');
+      expect(firstParentLines.map(line => [line.content, line.oldNumber, line.newNumber])).toEqual([
+        ['   a', 1, 1],
+        ['  +b', undefined, 2],
+        ['-- both', 3, undefined],
+        ['   c', 4, 3],
+        ['   d', 5, 4],
+      ]);
+    });
+
+    it('should read one marker per line in an ordinary file after a merge of more than two parents', () => {
+      const diff =
+        'diff --cc f\nindex 1,2,3..4\n--- a/f\n+++ b/f\n@@@@ -1 -1 -1 +1 @@@@\n---a\n+++b\n' +
+        'diff --git a/g b/g\nindex 5..6 100644\n--- a/g\n+++ b/g\n@@ -1,3 +1,3 @@\n -a\n +b\n-c\n+d\n';
+      expect(parse(diff).map(file => [file.isCombined, file.blocks[0].lines.map(line => line.type)])).toEqual([
+        [true, ['delete', 'insert']],
+        [false, ['context', 'context', 'delete', 'insert']],
+      ]);
     });
 
     it('should list a binary file of a diff --cc', () => {
