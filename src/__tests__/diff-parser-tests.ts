@@ -2807,6 +2807,46 @@ describe('DiffParser', () => {
       `);
     });
 
+    describe('when the last line of a file goes over `diffMaxChanges`', () => {
+      const added = (path: string, lines: string[]): string =>
+        [`diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`, `@@ -0,0 +1,${lines.length} @@`]
+          .concat(lines)
+          .join('\n') + '\n';
+      const small = added('small', ['+a', '+b']);
+      const big = added('big', ['+a', '+b', '+c']);
+
+      it.each([
+        ['nothing', ''],
+        ['a context line', ' d\n'],
+        ['an end of file marker', '\\ No newline at end of file\n'],
+        ['another file', small],
+        ['another commit', '\ncommit 4cfe79c82f7275baf5d81b4eb1be84defa50f0bc\n\n    main work\n'],
+      ])('should mark the file as too big when %s comes after it', (_, rest) => {
+        const files = parse(small + big + rest, {
+          diffMaxChanges: 2,
+          diffTooBigMessage: (fileIndex, file) => `Too big: ${fileIndex} ${file.newName}`,
+        });
+
+        expect(files[0]).toEqual(parse(small)[0]);
+        expect(files[1]).toEqual({
+          oldName: 'big',
+          newName: 'big',
+          language: undefined,
+          isGitDiff: true,
+          isCombined: false,
+          isTooBig: true,
+          addedLines: 0,
+          deletedLines: 0,
+          blocks: [{ header: 'Too big: 1 big', lines: [], oldStartLine: 0, oldStartLine2: null, newStartLine: 0 }],
+        });
+        expect(files.slice(2)).toEqual(rest === small ? parse(small) : []);
+      });
+
+      it('should keep a file with exactly the maximum number of changes', () => {
+        expect(parse(small, { diffMaxChanges: 2 })).toEqual(parse(small));
+      });
+    });
+
     it('should work when `diffMaxLineLength` is set and excedeed', () => {
       const diff =
         'diff --git a/src/core/init.js b/src/core/init.js\n' +

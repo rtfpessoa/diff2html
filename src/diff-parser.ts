@@ -409,6 +409,21 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     currentBlock.lines.push(currentLine);
   }
 
+  /* Replaces the content of a file with a message */
+  function markAsTooBig(file: DiffFile): void {
+    file.isTooBig = true;
+    file.addedLines = 0;
+    file.deletedLines = 0;
+    file.blocks = [];
+    currentBlock = null;
+
+    const message =
+      typeof config.diffTooBigMessage === 'function'
+        ? config.diffTooBigMessage(files.length, file)
+        : 'Diff too big to be displayed';
+    startBlock(message);
+  }
+
   // The last scan of existHunkHeader: lines after `from` and before `until` have neither a file header nor a hunk
   // header, so a call for any line in between gives the same answer without scanning again.
   let hunkHeaderScan = { from: -1, until: -1, found: false };
@@ -621,21 +636,11 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
 
     if (
       currentFile &&
-      ((typeof config.diffMaxChanges === 'number' &&
-        currentFile.addedLines + currentFile.deletedLines > config.diffMaxChanges) ||
-        (typeof config.diffMaxLineLength === 'number' && !isAfterHunk && line.length > config.diffMaxLineLength))
+      typeof config.diffMaxLineLength === 'number' &&
+      !isAfterHunk &&
+      line.length > config.diffMaxLineLength
     ) {
-      currentFile.isTooBig = true;
-      currentFile.addedLines = 0;
-      currentFile.deletedLines = 0;
-      currentFile.blocks = [];
-      currentBlock = null;
-
-      const message =
-        typeof config.diffTooBigMessage === 'function'
-          ? config.diffTooBigMessage(files.length, currentFile)
-          : 'Diff too big to be displayed';
-      startBlock(message);
+      markAsTooBig(currentFile);
       return;
     }
 
@@ -708,6 +713,14 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     if (currentBlock && isContentLine) {
       createLine(missingPrefix + rawLines[lineIndex]);
       lastContentLine = lineIndex;
+      // Check it here, as this can be the last line of the file.
+      if (
+        currentFile &&
+        typeof config.diffMaxChanges === 'number' &&
+        currentFile.addedLines + currentFile.deletedLines > config.diffMaxChanges
+      ) {
+        markAsTooBig(currentFile);
+      }
       return;
     }
 
