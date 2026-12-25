@@ -207,6 +207,24 @@ describe('Diff2Html', () => {
   });
 
   describe('html', () => {
+    it.each([
+      ['line-by-line', /<div class="line-num1">(.*?)<\/div>/],
+      ['side-by-side', /<td class="d2h-code-side-linenumber d2h-del">\s*(.*?)\s*<\/td>/],
+    ] as const)('should show a line that only the second parent of a merge has in %s', (outputFormat, oldNumber) => {
+      const diff =
+        'diff --cc f\n' +
+        'index 1a2f9b1,8d4e2c7..5c3a7e0\n' +
+        '--- a/f\n' +
+        '+++ b/f\n' +
+        '@@@ -1,2 -1,3 +1,2 @@@\n' +
+        '  first\n' +
+        ' -theirs\n' +
+        '  last\n';
+      const rows = html(diff, { drawFileList: false, outputFormat }).split('<tr>');
+      const row = rows.find(row => row.includes('theirs')) ?? '';
+      expect(oldNumber.exec(row)?.[1]).toBe('');
+    });
+
     it('should generate pretty line by line html from diff', () => {
       const result = html(diffExample1, { drawFileList: false });
       expect(result).toMatchInlineSnapshot(`
