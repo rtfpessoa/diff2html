@@ -63,12 +63,17 @@ export function levenshtein(a: string, b: string): number {
   return matrix[b.length][a.length];
 }
 
+// Text always has a distance of 1 to a blank value and less than 1 to other text. A blank pair ranks between the two, so
+// it never decides how the lines with text around it are matched.
+const blankPairDistance = 1 - Number.EPSILON;
+
 export type DistanceFn<T> = (x: T, y: T) => number;
 
 export function newDistanceFn<T>(str: (value: T) => string): DistanceFn<T> {
   return (x: T, y: T): number => {
     const xValue = str(x).trim();
     const yValue = str(y).trim();
+    if (xValue.length === 0 && yValue.length === 0) return blankPairDistance;
     const lev = levenshtein(xValue, yValue);
     return lev / (xValue.length + yValue.length);
   };
