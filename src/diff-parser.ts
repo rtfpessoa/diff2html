@@ -292,6 +292,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
   function startFile(): void {
     saveBlock();
     saveFile();
+    isCombinedFile = false;
 
     // eslint-disable-next-line
     // @ts-ignore
@@ -467,6 +468,21 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
   /* Checks if all the lines that the hunk header counts were read. A combined diff only has the new count. */
   function isHunkComplete(): boolean {
     return newLinesLeft !== null && newLinesLeft <= 0 && (oldLinesLeft === null || oldLinesLeft <= 0);
+  }
+
+  /*
+   * Checks if the name in a `--- ` line is the old name of a combined diff that has more of them.
+   *
+   * `git show -c --combined-all-paths` writes one for each parent. The old line numbers are for the first parent, so
+   * its name is the old name, unless the file is not in that parent.
+   */
+  function isFirstParentName(lineIdx: number): boolean {
+    return (
+      isCombinedFile &&
+      currentBlock === null &&
+      diffLines[lineIdx] !== '--- /dev/null' &&
+      lineAt(lineIdx + 1).startsWith(oldFileNameHeader)
+    );
   }
 
   // Index after the last run of empty lines that was read, so each run is read once.
@@ -655,7 +671,8 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
      *   - https://github.com/rtfpessoa/diff2html/issues/87
      */
     if (
-      (line.startsWith(oldFileNameHeader) && lineAt(lineIndex + 1).startsWith(newFileNameHeader)) ||
+      (line.startsWith(oldFileNameHeader) &&
+        (lineAt(lineIndex + 1).startsWith(newFileNameHeader) || isFirstParentName(lineIndex))) ||
       (line.startsWith(newFileNameHeader) && lineAt(lineIndex - 1).startsWith(oldFileNameHeader))
     ) {
       /*

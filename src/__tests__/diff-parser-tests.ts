@@ -1540,6 +1540,45 @@ describe('DiffParser', () => {
       ]);
     });
 
+    it.each([
+      ['the name in the first parent', ['--- a/old1', '--- a/old2'], 'old1'],
+      ['the name in the first of three parents', ['--- a/old1', '--- a/old2', '--- a/old3'], 'old1'],
+      ['the name in the first parent when the second has no file', ['--- a/old1', '--- /dev/null'], 'old1'],
+      ['the name in the second parent when the first has no file', ['--- /dev/null', '--- a/old2'], 'old2'],
+      ['no name when no parent has the file', ['--- /dev/null', '--- /dev/null'], '/dev/null'],
+      ['the only name without --combined-all-paths', ['--- a/new'], 'new'],
+    ])('should give a combined diff %s as its old name', (_, oldNames, oldName) => {
+      // `git show -c --combined-all-paths -M` writes the name of the file in each parent.
+      const diff = [
+        'diff --combined new',
+        'index 997d8f0,d4fefbe..e1cfccc',
+        ...oldNames,
+        '+++ b/new',
+        '@@@ -1,2 -1,2 +1,2 @@@',
+        '  104',
+        '- 105',
+        ' -105 side',
+        '++105 both',
+        '',
+      ].join('\n');
+      const [file] = parse(diff);
+      expect([file.oldName, file.newName]).toEqual([oldName, 'new']);
+      expect(file.blocks[0].lines).toHaveLength(4);
+    });
+
+    it('should only look for the names of more parents in a combined diff', () => {
+      const names = '--- a/first\n--- a/second\n+++ b/f\n';
+      expect(parse(`diff --git a/f b/f\n${names}@@ -1 +1 @@\n-a\n+b\n`)[0].oldName).toBe('second');
+      expect(parse(`diff --cc f\n${names}@@@ -1 -1 +1 @@@\n--a\n++b\n`)[0].oldName).toBe('first');
+    });
+
+    it('should keep deleted lines that look like the names of a combined diff', () => {
+      const diff = 'diff --cc f\nindex 1,2..3\n@@@ -1,2 -1,2 +1,0 @@@\n--- a\n--- b\n';
+      const [file] = parse(diff);
+      expect(file.oldName).toBe('f');
+      expect(file.blocks[0].lines.map(line => line.content)).toEqual(['--- a', '--- b']);
+    });
+
     it('should parse the parent and result modes and hashes of a combined diff', () => {
       const diff =
         'diff --combined f\n' +
