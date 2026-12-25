@@ -421,10 +421,12 @@ The HTML output accepts a Javascript object with configuration. Possible options
   Windows line ending in a diff that uses Unix line endings, show as `␍`, so a line that only changed its line ending is
   visible. The diff's own line endings are not shown, and a lone carriage return inside a line still ends the line.
 - `drawFileList`: show a file list before the diff: `true` or `false`, default is `true`
-- `srcPrefix`: add a prefix to all source (before changes) filepaths, default is `''`. Should match the prefix used when
-  [generating the diff](https://git-scm.com/docs/git-diff#Documentation/git-diff.txt---src-prefixltprefixgt).
-- `dstPrefix`: add a prefix to all destination (after changes) filepaths, default is `''`. Should match the prefix used
-  when [generating the diff](https://git-scm.com/docs/git-diff#Documentation/git-diff.txt---dst-prefixltprefixgt)
+- `srcPrefix`: prefix to remove from the source (before changes) file names. Set it to the one used when
+  [generating the diff](https://git-scm.com/docs/git-diff#Documentation/git-diff.txt---src-prefixltprefixgt). Git's own
+  prefixes, such as `a/`, and `--no-prefix` need no setting. When only one side has a prefix, set the other to `''`.
+- `dstPrefix`: prefix to remove from the destination (after changes) file names, as `srcPrefix` does for the source. Set
+  it to the one used when
+  [generating the diff](https://git-scm.com/docs/git-diff#Documentation/git-diff.txt---dst-prefixltprefixgt).
 - `diffMaxChanges`: number of changed lines after which a file diff is deemed as too big and not displayed, default is
   `undefined`
 - `diffMaxLineLength`: number of characters in a diff line after which a file diff is deemed as too big and not
