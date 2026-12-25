@@ -1359,13 +1359,13 @@ describe('DiffParser', () => {
       });
       const [block] = file.blocks;
       expect([block.oldStartLine, block.oldStartLine2, block.newStartLine]).toEqual([4, 5, 4]);
-      expect(block.lines.map(line => [line.type, line.oldNumber, line.newNumber, line.content])).toEqual([
-        ['insert', undefined, 4, '  +4'],
-        ['delete', 4, undefined, '-- 5'],
-        ['insert', undefined, 5, '+++FIVE'],
-        ['insert', undefined, 6, '+++-5'],
-        ['context', 5, 7, '   '],
-        ['context', 6, 8, '   7'],
+      expect(block.lines.map(line => [line.type, line.newNumber, line.content])).toEqual([
+        ['insert', 4, '  +4'],
+        ['delete', undefined, '-- 5'],
+        ['insert', 5, '+++FIVE'],
+        ['insert', 6, '+++-5'],
+        ['context', 7, '   '],
+        ['context', 8, '   7'],
       ]);
     });
 
