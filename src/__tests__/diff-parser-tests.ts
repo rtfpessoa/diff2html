@@ -380,8 +380,8 @@ describe('DiffParser', () => {
     });
 
     it('should decode quoted Git paths without stripping filename characters', () => {
-      const path = String.raw`"a/😀 \"hi\"\\test 2016-10-25 11:37:14 +0200.txt\t"`;
-      const diff = `diff --git ${path} ${path}\n--- ${path}\t\n+++ ${path}\t\n@@ -1 +1 @@\n-a\n+b\n`;
+      const path = String.raw`😀 \"hi\"\\test 2016-10-25 11:37:14 +0200.txt\t`;
+      const diff = `diff --git "a/${path}" "b/${path}"\n--- "a/${path}"\t\n+++ "b/${path}"\t\n@@ -1 +1 @@\n-a\n+b\n`;
       const [file] = parse(diff);
       const filename = '😀 "hi"\\test 2016-10-25 11:37:14 +0200.txt\t';
       expect([file.oldName, file.newName]).toEqual([filename, filename]);
