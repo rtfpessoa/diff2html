@@ -650,10 +650,12 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
       return;
     }
 
+    // Only the lines of a hunk count: a file without hunks can have a long name, or long text after it.
+    const isInHunk = line.startsWith(hunkHeaderPrefix) || (currentBlock !== null && !isHunkOver);
     if (
       currentFile &&
       typeof config.diffMaxLineLength === 'number' &&
-      !isAfterHunk &&
+      isInHunk &&
       line.length > config.diffMaxLineLength
     ) {
       markAsTooBig(currentFile);
