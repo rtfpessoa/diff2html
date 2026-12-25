@@ -1432,6 +1432,35 @@ describe('DiffParser', () => {
       ]);
     });
 
+    it.each([
+      ['changed mode', ['index 2830a8c,7f33027..e433689', 'mode 100644,100644..100755', '--- a/f', '+++ b/f']],
+      ['is new', ['index 0000000,0000000..e69de29', 'new file mode 100644', '--- /dev/null', '+++ b/f']],
+      ['is deleted', ['index e69de29,e69de29..0000000', 'deleted file mode 100644,100644', '--- a/f', '+++ /dev/null']],
+    ])('should not add the text after a merge file without hunks that %s to it', (_, header) => {
+      // `git log --cc -p`: the next commit comes after the file.
+      const merge = ['diff --cc f', ...header, ''].join('\n');
+      const nextCommit = ['', 'commit 4cfe79c82f7275baf5d81b4eb1be84defa50f0bc', '', '    main work', '', ''].join(
+        '\n',
+      );
+      const nextFile = 'diff --git a/g b/g\nindex 5..6 100644\n--- a/g\n+++ b/g\n@@ -1 +1 @@\n-a\n+b\n';
+
+      const [file] = parse(merge);
+      expect(file.blocks).toEqual([]);
+      expect(parse(merge + nextCommit + nextFile)).toEqual([file, ...parse(nextFile)]);
+    });
+
+    it.each([
+      ['rename from the old API'],
+      ['copy to clipboard'],
+      ['Binary files differ'],
+      ['@@ marker subject'],
+      ['a subject that is longer than the limit'],
+    ])('should not read the text "%s" after a merge file without hunks as part of it', subject => {
+      // `git log --cc -p --format=%s` does not indent the subject of the next commit.
+      const merge = 'diff --cc f\nmode 100644,100644..100755\n--- a/f\n+++ b/f\n';
+      expect(parse(`${merge}${subject}\n`, { diffMaxLineLength: 30 })).toEqual(parse(merge));
+    });
+
     // `git show --format=` of a merge where both parents changed the same lines, the side parent 3 lines lower.
     const combinedDiff =
       'diff --cc note.txt\n' +
@@ -1509,6 +1538,45 @@ describe('DiffParser', () => {
         ['+ added by theirs', undefined, 6],
         ['  d', 6, 7],
       ]);
+    });
+
+    it.each([
+      ['the name in the first parent', ['--- a/old1', '--- a/old2'], 'old1'],
+      ['the name in the first of three parents', ['--- a/old1', '--- a/old2', '--- a/old3'], 'old1'],
+      ['the name in the first parent when the second has no file', ['--- a/old1', '--- /dev/null'], 'old1'],
+      ['the name in the second parent when the first has no file', ['--- /dev/null', '--- a/old2'], 'old2'],
+      ['no name when no parent has the file', ['--- /dev/null', '--- /dev/null'], '/dev/null'],
+      ['the only name without --combined-all-paths', ['--- a/new'], 'new'],
+    ])('should give a combined diff %s as its old name', (_, oldNames, oldName) => {
+      // `git show -c --combined-all-paths -M` writes the name of the file in each parent.
+      const diff = [
+        'diff --combined new',
+        'index 997d8f0,d4fefbe..e1cfccc',
+        ...oldNames,
+        '+++ b/new',
+        '@@@ -1,2 -1,2 +1,2 @@@',
+        '  104',
+        '- 105',
+        ' -105 side',
+        '++105 both',
+        '',
+      ].join('\n');
+      const [file] = parse(diff);
+      expect([file.oldName, file.newName]).toEqual([oldName, 'new']);
+      expect(file.blocks[0].lines).toHaveLength(4);
+    });
+
+    it('should only look for the names of more parents in a combined diff', () => {
+      const names = '--- a/first\n--- a/second\n+++ b/f\n';
+      expect(parse(`diff --git a/f b/f\n${names}@@ -1 +1 @@\n-a\n+b\n`)[0].oldName).toBe('second');
+      expect(parse(`diff --cc f\n${names}@@@ -1 -1 +1 @@@\n--a\n++b\n`)[0].oldName).toBe('first');
+    });
+
+    it('should keep deleted lines that look like the names of a combined diff', () => {
+      const diff = 'diff --cc f\nindex 1,2..3\n@@@ -1,2 -1,2 +1,0 @@@\n--- a\n--- b\n';
+      const [file] = parse(diff);
+      expect(file.oldName).toBe('f');
+      expect(file.blocks[0].lines.map(line => line.content)).toEqual(['--- a', '--- b']);
     });
 
     it('should parse the parent and result modes and hashes of a combined diff', () => {
@@ -2776,6 +2844,46 @@ describe('DiffParser', () => {
           },
         ]
       `);
+    });
+
+    describe('when the last line of a file goes over `diffMaxChanges`', () => {
+      const added = (path: string, lines: string[]): string =>
+        [`diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`, `@@ -0,0 +1,${lines.length} @@`]
+          .concat(lines)
+          .join('\n') + '\n';
+      const small = added('small', ['+a', '+b']);
+      const big = added('big', ['+a', '+b', '+c']);
+
+      it.each([
+        ['nothing', ''],
+        ['a context line', ' d\n'],
+        ['an end of file marker', '\\ No newline at end of file\n'],
+        ['another file', small],
+        ['another commit', '\ncommit 4cfe79c82f7275baf5d81b4eb1be84defa50f0bc\n\n    main work\n'],
+      ])('should mark the file as too big when %s comes after it', (_, rest) => {
+        const files = parse(small + big + rest, {
+          diffMaxChanges: 2,
+          diffTooBigMessage: (fileIndex, file) => `Too big: ${fileIndex} ${file.newName}`,
+        });
+
+        expect(files[0]).toEqual(parse(small)[0]);
+        expect(files[1]).toEqual({
+          oldName: 'big',
+          newName: 'big',
+          language: undefined,
+          isGitDiff: true,
+          isCombined: false,
+          isTooBig: true,
+          addedLines: 0,
+          deletedLines: 0,
+          blocks: [{ header: 'Too big: 1 big', lines: [], oldStartLine: 0, oldStartLine2: null, newStartLine: 0 }],
+        });
+        expect(files.slice(2)).toEqual(rest === small ? parse(small) : []);
+      });
+
+      it('should keep a file with exactly the maximum number of changes', () => {
+        expect(parse(small, { diffMaxChanges: 2 })).toEqual(parse(small));
+      });
     });
 
     it('should work when `diffMaxLineLength` is set and excedeed', () => {

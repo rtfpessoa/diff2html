@@ -208,6 +208,8 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
   let newLinesLeft: number | null = null;
   // whether other text came after the last line of the current hunk, so the lines after it are not part of the hunk
   let isHunkOver = false;
+  // whether the current git file started with `diff --cc` or `diff --combined`
+  let isCombinedFile = false;
 
   let possibleOldName: string | null = null;
   let possibleNewName: string | null = null;
@@ -290,6 +292,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
   function startFile(): void {
     saveBlock();
     saveFile();
+    isCombinedFile = false;
 
     // eslint-disable-next-line
     // @ts-ignore
@@ -407,6 +410,21 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     currentBlock.lines.push(currentLine);
   }
 
+  /* Replaces the content of a file with a message */
+  function markAsTooBig(file: DiffFile): void {
+    file.isTooBig = true;
+    file.addedLines = 0;
+    file.deletedLines = 0;
+    file.blocks = [];
+    currentBlock = null;
+
+    const message =
+      typeof config.diffTooBigMessage === 'function'
+        ? config.diffTooBigMessage(files.length, file)
+        : 'Diff too big to be displayed';
+    startBlock(message);
+  }
+
   // The last scan of existHunkHeader: lines after `from` and before `until` have neither a file header nor a hunk
   // header, so a call for any line in between gives the same answer without scanning again.
   let hunkHeaderScan = { from: -1, until: -1, found: false };
@@ -450,6 +468,21 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
   /* Checks if all the lines that the hunk header counts were read. A combined diff only has the new count. */
   function isHunkComplete(): boolean {
     return newLinesLeft !== null && newLinesLeft <= 0 && (oldLinesLeft === null || oldLinesLeft <= 0);
+  }
+
+  /*
+   * Checks if the name in a `--- ` line is the old name of a combined diff that has more of them.
+   *
+   * `git show -c --combined-all-paths` writes one for each parent. The old line numbers are for the first parent, so
+   * its name is the old name, unless the file is not in that parent.
+   */
+  function isFirstParentName(lineIdx: number): boolean {
+    return (
+      isCombinedFile &&
+      currentBlock === null &&
+      diffLines[lineIdx] !== '--- /dev/null' &&
+      lineAt(lineIdx + 1).startsWith(oldFileNameHeader)
+    );
   }
 
   // Index after the last run of empty lines that was read, so each run is read once.
@@ -568,6 +601,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
       }
 
       currentFile.isGitDiff = true;
+      isCombinedFile = !line.startsWith('diff --git');
       return;
     }
 
@@ -603,6 +637,12 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
       startFile();
     }
 
+    // A combined file has no hunk when only its mode changed. Its `+++` line is the last one of its header, so other text
+    // after that line is not part of the file. Its hunks start with one more @ than it has parents.
+    if (isCombinedFile && currentFile?.newName && !currentBlock && !line.startsWith('@@@')) {
+      return;
+    }
+
     const isAfterHunk = currentBlock !== null && isHunkOver && !line.startsWith(hunkHeaderPrefix);
 
     // Ignore remaining diff for current file if marked as too big
@@ -612,21 +652,11 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
 
     if (
       currentFile &&
-      ((typeof config.diffMaxChanges === 'number' &&
-        currentFile.addedLines + currentFile.deletedLines > config.diffMaxChanges) ||
-        (typeof config.diffMaxLineLength === 'number' && !isAfterHunk && line.length > config.diffMaxLineLength))
+      typeof config.diffMaxLineLength === 'number' &&
+      !isAfterHunk &&
+      line.length > config.diffMaxLineLength
     ) {
-      currentFile.isTooBig = true;
-      currentFile.addedLines = 0;
-      currentFile.deletedLines = 0;
-      currentFile.blocks = [];
-      currentBlock = null;
-
-      const message =
-        typeof config.diffTooBigMessage === 'function'
-          ? config.diffTooBigMessage(files.length, currentFile)
-          : 'Diff too big to be displayed';
-      startBlock(message);
+      markAsTooBig(currentFile);
       return;
     }
 
@@ -641,7 +671,8 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
      *   - https://github.com/rtfpessoa/diff2html/issues/87
      */
     if (
-      (line.startsWith(oldFileNameHeader) && lineAt(lineIndex + 1).startsWith(newFileNameHeader)) ||
+      (line.startsWith(oldFileNameHeader) &&
+        (lineAt(lineIndex + 1).startsWith(newFileNameHeader) || isFirstParentName(lineIndex))) ||
       (line.startsWith(newFileNameHeader) && lineAt(lineIndex - 1).startsWith(oldFileNameHeader))
     ) {
       /*
@@ -699,6 +730,14 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     if (currentBlock && isContentLine) {
       createLine(missingPrefix + rawLines[lineIndex]);
       lastContentLine = lineIndex;
+      // Check it here, as this can be the last line of the file.
+      if (
+        currentFile &&
+        typeof config.diffMaxChanges === 'number' &&
+        currentFile.addedLines + currentFile.deletedLines > config.diffMaxChanges
+      ) {
+        markAsTooBig(currentFile);
+      }
       return;
     }
 
