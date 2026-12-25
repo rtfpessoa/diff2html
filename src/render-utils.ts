@@ -105,8 +105,9 @@ export function colorSchemeToCss(colorScheme: ColorSchemeType): string {
 /**
  * Prefix length of the hunk lines in the diff
  */
-function prefixLength(isCombined: boolean, parentCount: number): number {
-  return isCombined ? parentCount : 1;
+function prefixLength(isCombined: boolean, parentCount?: number): number {
+  // A DiffFile can come from JSON, where the count may be missing or null.
+  return isCombined ? (parentCount ?? 2) : 1;
 }
 
 const htmlEntities: Record<string, string> = {
@@ -164,7 +165,7 @@ export function prepareNoNewlineMarker(marker: string): DiffLineParts & { type: 
 /**
  * Deconstructs diff @line by separating the content from the prefix type
  */
-export function deconstructLine(line: string, isCombined: boolean, escape = true, parentCount = 2): DiffLineParts {
+export function deconstructLine(line: string, isCombined: boolean, escape = true, parentCount?: number): DiffLineParts {
   const indexToSplit = prefixLength(isCombined, parentCount);
   return {
     prefix: line.substring(0, indexToSplit),
@@ -400,7 +401,7 @@ export function diffHighlight(
   isCombined: boolean,
   config: RenderConfig = {},
   budget: HighlightBudget = { remaining: Infinity },
-  parentCount = 2,
+  parentCount?: number,
 ): HighlightedLines {
   const { matching, maxLineLengthHighlight, maxEditLengthHighlight, matchWordsThreshold, diffStyle } = {
     ...defaultRenderConfig,

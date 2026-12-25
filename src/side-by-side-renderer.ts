@@ -234,7 +234,7 @@ export default class SideBySideRenderer {
     });
   }
 
-  processChangedLines(isCombined: boolean, oldLines: DiffLine[], newLines: DiffLine[], parentCount = 2): FileHtml {
+  processChangedLines(isCombined: boolean, oldLines: DiffLine[], newLines: DiffLine[], parentCount?: number): FileHtml {
     const fileHtml = {
       right: '',
       left: '',

@@ -582,7 +582,7 @@ describe('line prefixes from a DiffFile', () => {
     // Without the third marker, `x` is closer to the new `x` than to `xy`.
     const diff =
       'diff --cc f\nindex 1111111,2222222,3333333..4444444\n--- a/f\n+++ b/f\n' +
-      '@@@@ -1,5 -1,5 -1,4 +1,6 @@@@\n   one\n-- x\n++ xy\n+++x\n   two\n---old\n   three\n+++new\n';
+      '@@@@ -1,5 -1,5 -1,5 +1,6 @@@@\n   one\n-- x\n++ xy\n+++x\n   two\n---old\n   three\n+++new\n';
     const options = { drawFileList: false, matching: LineMatchingType.LINES };
 
     expect(splitLines(html(diff, { ...options, outputFormat: OutputFormatType.LINE_BY_LINE }))).toEqual([
@@ -601,6 +601,20 @@ describe('line prefixes from a DiffFile', () => {
       ...[['   ', 'one'], ['++ ', 'xy'], ['+++', 'x'], ['   ', 'two'], emptyRow, ['   ', 'three'], ['+++', 'new']],
     ]);
   });
+
+  it.each([OutputFormatType.LINE_BY_LINE, OutputFormatType.SIDE_BY_SIDE])(
+    'should split off two markers when JSON has no parent count in %s output',
+    outputFormat => {
+      const files = parse('diff --cc f\n--- a/f\n+++ b/f\n@@@ -1 -1 +1 @@@\n--old\n++new\n');
+      const withParentCount = (parentCount?: number | null) =>
+        JSON.parse(JSON.stringify([{ ...files[0], parentCount }])) as DiffFile[];
+
+      const output = html(files, { outputFormat });
+
+      expect(html(withParentCount(undefined), { outputFormat })).toEqual(output);
+      expect(html(withParentCount(null), { outputFormat })).toEqual(output);
+    },
+  );
 
   it.each([OutputFormatType.LINE_BY_LINE, OutputFormatType.SIDE_BY_SIDE])(
     'should escape a combined line prefix that holds markup in %s output',
