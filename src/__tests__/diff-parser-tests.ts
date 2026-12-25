@@ -1369,6 +1369,32 @@ describe('DiffParser', () => {
       ]);
     });
 
+    it('should number the lines of the first parent in a merge of more than two parents', () => {
+      // `git show` of a merge. The first parent has the lines a, b, both, c, d.
+      const diff =
+        'diff --cc f\n' +
+        'index 95bbec4,5441587,6372083..d68dd40\n' +
+        '--- a/f\n' +
+        '+++ b/f\n' +
+        '@@@@ -1,5 -1,6 -1,3 +1,4 @@@@\n' +
+        '   a\n' +
+        '  +b\n' +
+        ' - theirs\n' +
+        '-- both\n' +
+        '   c\n' +
+        '   d\n';
+      const [file] = parse(diff);
+      // Only the second parent has `theirs`, so it has no number of the first parent to check.
+      const firstParentLines = file.blocks[0].lines.filter(line => line.content !== ' - theirs');
+      expect(firstParentLines.map(line => [line.content, line.oldNumber, line.newNumber])).toEqual([
+        ['   a', 1, 1],
+        ['  +b', undefined, 2],
+        ['-- both', 3, undefined],
+        ['   c', 4, 3],
+        ['   d', 5, 4],
+      ]);
+    });
+
     it('should read one marker per line in an ordinary file after a merge of more than two parents', () => {
       const diff =
         'diff --cc f\nindex 1,2,3..4\n--- a/f\n+++ b/f\n@@@@ -1 -1 -1 +1 @@@@\n---a\n+++b\n' +
