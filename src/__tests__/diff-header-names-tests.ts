@@ -165,17 +165,30 @@ describe('header lines in linear time', () => {
     expect(Date.now() - start).toBeLessThan(1000);
   });
 
-  it('should keep restored blank lines short when a hunk header claims many parents', () => {
-    const parents = 5000;
+  it.each([
+    [100, 100, [100, 101]],
+    [101, undefined, [102]],
+  ])('should read a merge of %i parents with a parent count of %s', (parents, parentCount, lengths) => {
     const marker = '@'.repeat(parents + 1);
-    const diff = `diff --cc f\n--- a/f\n+++ b/f\n${marker}${' -1'.repeat(parents)} +1,3 ${marker}\n\n\n${' '.repeat(parents)}x\n`;
+    const hashes = Array.from({ length: parents }, () => 'a1').join();
+    const modes = Array.from({ length: parents }, () => '100644').join();
+    const diff =
+      `diff --cc f\nindex ${hashes}..b2\nmode ${modes}..100755\n--- a/f\n+++ b/f\n` +
+      `${marker}${' -1'.repeat(parents)} +1,2 ${marker}\n\n${' '.repeat(parents)}x\n`;
     const [file] = parse(diff);
-    expect(file.parentCount).toEqual(parents);
-    expect(file.blocks[0].lines.map(line => [line.newNumber, line.content.length])).toEqual([
-      [1, 100],
-      [2, 100],
-      [3, parents + 1],
-    ]);
+    expect(file.parentCount).toEqual(parentCount);
+    expect(file.checksumBefore?.length).toEqual(parentCount);
+    expect(file.oldMode?.length).toEqual(parentCount);
+    expect(file.blocks[0].lines.map(line => line.content.length)).toEqual(lengths);
+  });
+
+  it.each([
+    ['index', `index ${'a,'.repeat(5e6)}a..b`],
+    ['mode', `mode ${'100644,'.repeat(1e6)}100644..100755`],
+    ['hunk', `@@@${' -1'.repeat(5e6)} +1 @@@`],
+  ])('should not overflow the stack when the %s line claims millions of parents', (_, header) => {
+    const diff = `diff --cc f\n${header}\n--- a/f\n+++ b/f\n@@@ -1 -1 +1 @@@\n++x\n`;
+    expect(() => parse(diff)).not.toThrow();
   });
 
   it('should parse a git Binary files line with configured prefixes in linear time', () => {

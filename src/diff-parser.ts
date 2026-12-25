@@ -30,10 +30,6 @@ const isGitFileHeader = (line: string): boolean =>
 const formatPatchEnvelope = /^From (?:[0-9a-f]{40}|[0-9a-f]{64}) Mon Sep 17 00:00:00 2001$/;
 const carriageReturn = 13;
 
-// A blank line gets back a marker column for each parent, up to this many. A crafted hunk header can claim any number of
-// parents, which would make every blank line after it that long.
-const maxRestoredPrefixLength = 100;
-
 interface DiffLines {
   /** The lines as they are in the diff, with the carriage returns kept as line content. */
   rawLines: string[];
@@ -219,10 +215,16 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
 
   const binaryDiff = /^GIT binary patch/;
 
-  /* Combined Diff */
+  /*
+   * Combined Diff
+   *
+   * The headers have one value per parent. Git's own markers are wrong from 64 parents on, so they are read up to 100.
+   * Without a limit, a crafted header could overflow the stack of the regular expression, or make every blank line that
+   * gets its markers back very long.
+   */
   const combinedDiffStart = /^diff --(?:cc|combined) (.+)/;
-  const combinedIndex = /^index ([\da-z]+(?:,[\da-z]+)+)\.\.([\da-z]+)/;
-  const combinedMode = /^mode (\d{6}(?:,\d{6})+)\.\.(\d{6})/;
+  const combinedIndex = /^index ([\da-z]+(?:,[\da-z]+){1,99})\.\.([\da-z]+)/;
+  const combinedMode = /^mode (\d{6}(?:,\d{6}){1,99})\.\.(\d{6})/;
   const combinedNewFile = /^new file mode (\d{6})/;
   const combinedDeletedFile = /^deleted file mode (\d{6}),(\d{6})/;
 
@@ -310,7 +312,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
         newLine = parseInt(values[3], 10);
         oldLinesLeft = values[2] === undefined ? 1 : parseInt(values[2], 10);
         newLinesLeft = values[4] === undefined ? 1 : parseInt(values[4], 10);
-      } else if ((values = /^(@@@+)((?: -\d+(?:,\d+)?){2,}) \+(\d+)(?:,(\d+))? \1/.exec(line))) {
+      } else if ((values = /^(@@@+)((?: -\d+(?:,\d+)?){2,100}) \+(\d+)(?:,(\d+))? \1/.exec(line))) {
         const oldRanges = values[2].trim().split(' ');
         prefixLength = oldRanges.length;
         currentFile.isCombined = true;
@@ -456,7 +458,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
   diffLines.forEach((diffLine, lineIndex) => {
     // A blank context line without its prefix gets it back, so it is read like one that has it.
     const isBlankContext = !diffLine && currentBlock !== null && isBlankContextLine(lineIndex);
-    const missingPrefix = isBlankContext ? ' '.repeat(Math.min(prefixLength, maxRestoredPrefixLength)) : '';
+    const missingPrefix = isBlankContext ? ' '.repeat(prefixLength) : '';
     const line = missingPrefix || diffLine;
 
     if (isFormatPatch && formatPatchEnvelope.test(line)) {
