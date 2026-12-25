@@ -257,22 +257,22 @@ export function getHtmlId(file: DiffFileName): string {
  * Selects the correct icon name for the file
  */
 export function getFileIcon(file: DiffFile): string {
-  let templateName = 'file-changed';
+  if (file.isRename || file.isCopy) return 'file-renamed';
+  if (file.isNew) return 'file-added';
+  if (file.isDeleted) return 'file-deleted';
 
-  if (file.isRename) {
-    templateName = 'file-renamed';
-  } else if (file.isCopy) {
-    templateName = 'file-renamed';
-  } else if (file.isNew) {
-    templateName = 'file-added';
-  } else if (file.isDeleted) {
-    templateName = 'file-deleted';
-  } else if (file.newName !== file.oldName) {
-    // If file is not Added, not Deleted and the names changed it must be a rename :)
-    templateName = 'file-renamed';
+  if (file.newName !== file.oldName) {
+    const oldFilename = unifyPath(file.oldName);
+    const newFilename = unifyPath(file.newName);
+    const oldIsDevNull = isDevNullName(oldFilename);
+    const newIsDevNull = isDevNullName(newFilename);
+
+    if (oldIsDevNull && !newIsDevNull) return 'file-added';
+    if (newIsDevNull && !oldIsDevNull) return 'file-deleted';
+    if (!oldIsDevNull && !newIsDevNull && oldFilename !== newFilename) return 'file-renamed';
   }
 
-  return templateName;
+  return 'file-changed';
 }
 
 /** The highlighting work left in one render, counted as tokens in a line pair times the tokens that changed */

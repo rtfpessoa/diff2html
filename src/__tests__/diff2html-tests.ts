@@ -1570,5 +1570,45 @@ describe('Diff2Html', () => {
                 `);
       });
     });
+
+    it.each([OutputFormatType.LINE_BY_LINE, OutputFormatType.SIDE_BY_SIDE])(
+      'should tag unified diff /dev/null added and deleted files in %s output',
+      outputFormat => {
+        const addedDiff = [
+          '--- /dev/null\t1970-01-01 00:00:00.000000000 +0000',
+          '+++ b/new.js\t2026-12-25 10:00:00.000000000 +0000',
+          '@@ -0,0 +1 @@',
+          '+hello',
+          '',
+        ].join('\n');
+        const deletedDiff = [
+          '--- a/old.js\t2026-12-25 10:00:00.000000000 +0000',
+          '+++ /dev/null\t1970-01-01 00:00:00.000000000 +0000',
+          '@@ -1 +0,0 @@',
+          '-hello',
+          '',
+        ].join('\n');
+
+        const addedHtml = html(addedDiff, { drawFileList: true, outputFormat });
+        expect(addedHtml).toContain('class="d2h-icon d2h-added"');
+        expect(addedHtml).toContain('<span class="d2h-tag d2h-added d2h-added-tag">ADDED</span>');
+        expect(addedHtml).not.toContain('d2h-moved');
+
+        const deletedHtml = html(deletedDiff, { drawFileList: true, outputFormat });
+        expect(deletedHtml).toContain('class="d2h-icon d2h-deleted"');
+        expect(deletedHtml).toContain('<span class="d2h-tag d2h-deleted d2h-deleted-tag">DELETED</span>');
+        expect(deletedHtml).not.toContain('d2h-moved');
+      },
+    );
+
+    it('should tag non-git binary /dev/null files as added and deleted', () => {
+      const diff = 'Binary files /dev/null and new.png differ\nBinary files old.png and /dev/null differ\n';
+      const output = html(diff, { drawFileList: true });
+      expect(output).toContain('class="d2h-icon d2h-added"');
+      expect(output).toContain('<span class="d2h-tag d2h-added d2h-added-tag">ADDED</span>');
+      expect(output).toContain('class="d2h-icon d2h-deleted"');
+      expect(output).toContain('<span class="d2h-tag d2h-deleted d2h-deleted-tag">DELETED</span>');
+      expect(output).not.toContain('d2h-moved');
+    });
   });
 });
