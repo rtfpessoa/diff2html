@@ -192,21 +192,20 @@ function getHeaderFilename(line: string, isGitDiff: boolean, extraPrefix?: strin
 }
 
 /**
- * The path in the two names of a `diff --git` line. Git writes the same path after both prefixes, unless the file is
- * renamed or copied or `--no-index` compares two files. So the line shows the path when the configured prefixes leave
- * the same one, or when both names are equal: git's own prefixes differ, so equal names have none.
+ * The path in the two names of a `diff --git` line. Git writes the same path after both prefixes, unless it compares two
+ * paths, as for a rename, a copy or `--no-index`. So the line shows the path when the configured prefixes leave the same
+ * one on both sides, or when both names are equal: git's own prefixes differ, so equal names have none.
  *
- * Null when the line does not show it. A prefix on one side only needs both prefixes configured, one of them as `''`:
- * for `a/x` it is the same text as `--no-index x a/x`.
+ * Null when the line does not show it. That includes a prefix on one side only without both prefixes configured, as
+ * `diff --git a/x b/a/x` is also what `git diff --no-index x a/x` writes.
  */
 function getGitPath([src, dst]: [string, string], { srcPrefix, dstPrefix }: DiffParserConfig): string | null {
-  const oldName = unquoteFilename(src);
-  const newName = unquoteFilename(dst);
-  if (srcPrefix !== undefined && dstPrefix !== undefined) {
+  if (typeof srcPrefix === 'string' && typeof dstPrefix === 'string') {
+    const oldName = unquoteFilename(src);
     const path = oldName.slice(srcPrefix.length);
-    if (path && oldName === srcPrefix + path && newName === dstPrefix + path) return path;
+    if (oldName === srcPrefix + path && unquoteFilename(dst) === dstPrefix + path) return path;
   }
-  return oldName === newName ? oldName : null;
+  return src === dst ? unquoteFilename(src) : null;
 }
 
 /**

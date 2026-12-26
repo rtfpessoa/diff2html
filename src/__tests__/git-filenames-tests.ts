@@ -152,12 +152,14 @@ it.each([
     writeFileSync(join(cwd, 'b/ünï.txt'), 'old\n');
     writeFileSync(join(cwd, 'c/deleted.txt'), 'old\n');
     writeFileSync(join(cwd, 'c/image.bin'), '\0old');
+    writeFileSync(join(cwd, 'c/original.txt'), 'five\nsix\nseven\neight\n');
     writeFileSync(join(cwd, 'i/run.sh'), 'echo\n');
     writeFileSync(join(cwd, 'o/renamed.txt'), lines);
     git('add', '--all');
     const base = git('write-tree').trim();
 
     writeFileSync(join(cwd, 'a/edited.txt'), 'new\n');
+    writeFileSync(join(cwd, 'b/copied.txt'), 'five\nsix\nseven\neight\nnine\n');
     writeFileSync(join(cwd, 'b/ünï.txt'), 'new\n');
     git('rm', '--quiet', '--force', 'c/deleted.txt', 'o/renamed.txt');
     writeFileSync(join(cwd, 'c/image.bin'), '\0new');
@@ -166,9 +168,12 @@ it.each([
     git('add', '--all');
     git('update-index', '--chmod=+x', 'i/run.sh');
 
-    const diff = git('diff', '--cached', '--find-renames', '--no-color', '--no-ext-diff', ...args, base);
+    const quotePath = ['-c', 'core.quotePath=true'];
+    const findMoves = ['--find-renames', '--find-copies-harder'];
+    const diff = git(...quotePath, 'diff', '--cached', ...findMoves, '--no-color', '--no-ext-diff', ...args, base);
     expect(parse(diff, config).map(({ oldName, newName }) => [oldName, newName])).toEqual([
       ['a/edited.txt', 'a/edited.txt'],
+      ['c/original.txt', 'b/copied.txt'],
       ['b/ünï.txt', 'b/ünï.txt'],
       ['c/deleted.txt', '/dev/null'],
       ['c/image.bin', 'c/image.bin'],
@@ -224,6 +229,8 @@ it('names both files when git diff --no-index compares a file with one in a dire
 
     const names = (config = {}) => parse(stdout, config).map(({ oldName, newName }) => [oldName, newName]);
     expect(names()).toEqual([['notes.txt', 'a/notes.txt']]);
+    expect(names({ dstPrefix: 'b/' })).toEqual([['notes.txt', 'a/notes.txt']]);
+    expect(names({ srcPrefix: null, dstPrefix: null })).toEqual([['notes.txt', 'a/notes.txt']]);
     expect(names({ srcPrefix: '', dstPrefix: 'b/' })).toEqual([['a/notes.txt', 'a/notes.txt']]);
   } finally {
     rmSync(cwd, { force: true, recursive: true });
