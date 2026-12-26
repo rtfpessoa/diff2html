@@ -1615,6 +1615,7 @@ describe('DiffParser', () => {
             "deletedLines": 0,
             "isCopy": true,
             "isGitDiff": true,
+            "language": "js",
             "newName": "more-index.js",
             "oldName": "index.js",
           },
@@ -1637,6 +1638,7 @@ describe('DiffParser', () => {
             "deletedLines": 0,
             "isGitDiff": true,
             "isRename": true,
+            "language": "js",
             "newName": "other-index.js",
             "oldName": "more-index.js",
             "unchangedPercentage": 86,
@@ -1890,6 +1892,55 @@ describe('DiffParser', () => {
         '+b\n';
       const [file] = parse(diff);
       expect([file.oldName, file.newName, file.language]).toEqual(['x\ty.js', 'z w.js', 'js']);
+    });
+
+    it('should not take the language from a dot in a directory name', () => {
+      const diffs = [
+        'diff --git a/v1.2/Makefile b/v1.2/Makefile\n' +
+          '--- a/v1.2/Makefile\n' +
+          '+++ b/v1.2/Makefile\n' +
+          '@@ -1 +1 @@\n' +
+          '-a\n' +
+          '+b\n',
+        'diff --git a/my.dir/file.js b/my.dir/file.js\n' +
+          '--- a/my.dir/file.js\n' +
+          '+++ b/my.dir/file.js\n' +
+          '@@ -1 +1 @@\n' +
+          '-a\n' +
+          '+b\n',
+      ].join('');
+      expect(parse(diffs).map(file => [file.newName, file.language])).toEqual([
+        ['v1.2/Makefile', undefined],
+        ['my.dir/file.js', 'js'],
+      ]);
+    });
+
+    it('should not take the language from a dot in a Windows directory name', () => {
+      const diff = '--- my.dir\\Makefile\n+++ my.dir\\Makefile\n@@ -1 +1 @@\n-a\n+b\n';
+      expect(parse(diff).map(file => [file.newName, file.language])).toEqual([['my.dir\\Makefile', undefined]]);
+    });
+
+    it('should set the language of files without ---/+++ headers', () => {
+      const diffs = [
+        // A binary file has no hunk, so no ---/+++ lines name it.
+        'diff --git a/img.png b/img.png\n' + 'Binary files a/img.png and b/img.png differ\n',
+        // A pure rename or copy has no hunks either.
+        'diff --git a/old.js b/new.ts\n' + 'similarity index 100%\n' + 'rename from old.js\n' + 'rename to new.ts\n',
+        'diff --git a/a.js b/b.py\n' + 'similarity index 100%\n' + 'copy from a.js\n' + 'copy to b.py\n',
+        // Neither does a mode-only change.
+        'diff --git a/run.sh b/run.sh\n' + 'old mode 100644\n' + 'new mode 100755\n',
+        // A deleted binary file keeps the extension of the old name.
+        'diff --git a/gone.png b/gone.png\n' +
+          'deleted file mode 100644\n' +
+          'Binary files a/gone.png and /dev/null differ\n',
+      ].join('');
+      expect(parse(diffs).map(file => [file.oldName, file.newName, file.language])).toEqual([
+        ['img.png', 'img.png', 'png'],
+        ['old.js', 'new.ts', 'ts'],
+        ['a.js', 'b.py', 'py'],
+        ['run.sh', 'run.sh', 'sh'],
+        ['gone.png', '/dev/null', 'png'],
+      ]);
     });
 
     it('should parse unified non git diff', () => {
@@ -2442,6 +2493,7 @@ describe('DiffParser', () => {
             "isCombined": false,
             "isGitDiff": true,
             "isNew": true,
+            "language": "png",
             "newFileMode": "100644",
             "newName": "	tardis.png",
             "oldName": "/dev/null",
@@ -2559,6 +2611,7 @@ describe('DiffParser', () => {
             "isCombined": false,
             "isDeleted": true,
             "isGitDiff": true,
+            "language": "png",
             "newName": "favicon.png",
             "oldName": "favicon.png",
           },
@@ -3234,6 +3287,7 @@ describe('DiffParser', () => {
             "deletedLines": 0,
             "isBinary": true,
             "isCombined": false,
+            "language": "gif",
             "newName": "image.gif",
             "oldName": "image.gif",
           },

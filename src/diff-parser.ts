@@ -15,8 +15,10 @@ export interface DiffParserConfig {
   diffTooBigMessage?: (fileIndex: number, file: DiffFile) => string;
 }
 
+/** The extension of @filename, or @language when its last path component has none, as `v1.2/Makefile` has none. */
 function getExtension(filename: string, language: string): string {
-  const filenameParts = filename.split('.');
+  const basename = filename.slice(Math.max(filename.lastIndexOf('/'), filename.lastIndexOf('\\')) + 1);
+  const filenameParts = basename.split('.');
   return filenameParts.length > 1 ? filenameParts[filenameParts.length - 1] : language;
 }
 
@@ -303,6 +305,15 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
       }
 
       if (currentFile.newName) {
+        // A file without hunks, such as a binary file, a pure rename or a mode-only change, has no ---/+++ lines
+        // to set its language from, so take it from its names here. The old name covers a deleted file, whose new
+        // name is /dev/null.
+        if (!currentFile.language) {
+          currentFile.language = getExtension(
+            currentFile.newName,
+            getExtension(currentFile.oldName ?? '', currentFile.language),
+          );
+        }
         files.push(currentFile);
         currentFile = null;
       }
