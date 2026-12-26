@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { escapeForHtml, getHtmlId, filenameDiff, diffHighlight } from '../render-utils';
-import { DiffStyleType, LineMatchingType } from '../types';
+import { escapeForHtml, getHtmlId, filenameDiff, getFileIcon, diffHighlight } from '../render-utils';
+import { DiffFile, DiffStyleType, LineMatchingType } from '../types';
 
 describe('Utils', () => {
   describe('escapeForHtml', () => {
@@ -115,6 +115,50 @@ describe('Utils', () => {
       expect(filenameDiff({ oldName: 'src/dev/nullable.ts', newName: 'src/dev/optional.ts' })).toBe(
         'src/dev/{nullable.ts → optional.ts}',
       );
+    });
+  });
+
+  describe('getFileIcon', () => {
+    const makeFile = (overrides: Partial<DiffFile>): DiffFile => ({
+      addedLines: 0,
+      deletedLines: 0,
+      isCombined: false,
+      isGitDiff: false,
+      language: 'js',
+      blocks: [],
+      oldName: 'sample.js',
+      newName: 'sample.js',
+      ...overrides,
+    });
+
+    it('should select icon from explicit file flags', () => {
+      expect(getFileIcon(makeFile({ isRename: true }))).toBe('file-renamed');
+      expect(getFileIcon(makeFile({ isCopy: true }))).toBe('file-renamed');
+      expect(getFileIcon(makeFile({ isNew: true }))).toBe('file-added');
+      expect(getFileIcon(makeFile({ isDeleted: true }))).toBe('file-deleted');
+    });
+
+    it('should select added and deleted icons from /dev/null names without git flags', () => {
+      expect(getFileIcon(makeFile({ oldName: '/dev/null', newName: 'src/new.js' }))).toBe('file-added');
+      expect(getFileIcon(makeFile({ oldName: 'dev/null', newName: 'src/new.js' }))).toBe('file-added');
+      expect(getFileIcon(makeFile({ oldName: '\\dev\\null', newName: 'src\\new.js' }))).toBe('file-added');
+      expect(getFileIcon(makeFile({ oldName: 'src/old.js', newName: '/dev/null' }))).toBe('file-deleted');
+      expect(getFileIcon(makeFile({ oldName: 'src/old.js', newName: 'dev/null' }))).toBe('file-deleted');
+      expect(getFileIcon(makeFile({ oldName: 'src\\old.js', newName: '\\dev\\null' }))).toBe('file-deleted');
+    });
+
+    it('should not treat paths that contain dev/null as /dev/null', () => {
+      expect(getFileIcon(makeFile({ oldName: '/dev/null', newName: 'fixtures/dev/null' }))).toBe('file-added');
+      expect(getFileIcon(makeFile({ oldName: 'fixtures/dev/null', newName: '/dev/null' }))).toBe('file-deleted');
+      expect(getFileIcon(makeFile({ oldName: 'fixtures/dev/null', newName: 'other/dev/null' }))).toBe('file-renamed');
+    });
+
+    it('should select renamed for distinct non-dev/null names and changed otherwise', () => {
+      expect(getFileIcon(makeFile({ oldName: 'old.js', newName: 'new.js' }))).toBe('file-renamed');
+      expect(getFileIcon(makeFile({ oldName: 'sample.js', newName: 'sample.js' }))).toBe('file-changed');
+      expect(getFileIcon(makeFile({ oldName: 'src\\sample.js', newName: 'src/sample.js' }))).toBe('file-changed');
+      expect(getFileIcon(makeFile({ oldName: '/dev/null', newName: '/dev/null' }))).toBe('file-changed');
+      expect(getFileIcon(makeFile({ oldName: '/dev/null', newName: 'dev/null' }))).toBe('file-changed');
     });
   });
 
