@@ -1915,6 +1915,11 @@ describe('DiffParser', () => {
       ]);
     });
 
+    it('should not take the language from a dot in a Windows directory name', () => {
+      const diff = '--- my.dir\\Makefile\n+++ my.dir\\Makefile\n@@ -1 +1 @@\n-a\n+b\n';
+      expect(parse(diff).map(file => [file.newName, file.language])).toEqual([['my.dir\\Makefile', undefined]]);
+    });
+
     it('should set the language of files without ---/+++ headers', () => {
       const diffs = [
         // A binary file has no hunk, so no ---/+++ lines name it.
