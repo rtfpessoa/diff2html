@@ -188,12 +188,12 @@ export class Diff2HtmlUI {
         this.config.highlightLanguages = new Map(Object.entries(this.config.highlightLanguages));
       }
 
-      let hljsLanguage =
-        language && this.config.highlightLanguages.has(language)
-          ? this.config.highlightLanguages.get(language)!
-          : language
-            ? getLanguage(language)
-            : 'plaintext';
+      const { highlightLanguages } = this.config;
+      let hljsLanguage = language
+        ? (highlightLanguages.get(language) ??
+          highlightLanguages.get(language.toLowerCase()) ??
+          getLanguage(language, hljs))
+        : 'plaintext';
 
       // Fallback to plaintext in case language is not loaded
       if (hljs.getLanguage(hljsLanguage) === undefined) {
