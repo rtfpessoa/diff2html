@@ -205,6 +205,12 @@ const languagesToExt: { [_: string]: string } = {
   arcade: 'arcade',
   cpp: 'cpp',
   hpp: 'cpp',
+  cc: 'cpp',
+  hh: 'cpp',
+  'c++': 'cpp',
+  'h++': 'cpp',
+  cxx: 'cpp',
+  hxx: 'cpp',
   arduino: 'arduino',
   ino: 'arduino',
   armasm: 'armasm',
@@ -219,6 +225,7 @@ const languagesToExt: { [_: string]: string } = {
   xsl: 'xml',
   plist: 'xml',
   svg: 'xml',
+  wsf: 'xml',
   asciidoc: 'asciidoc',
   adoc: 'asciidoc',
   asc: 'asciidoc',
@@ -245,6 +252,8 @@ const languagesToExt: { [_: string]: string } = {
   capnp: 'capnproto',
   ceylon: 'ceylon',
   clean: 'clean',
+  icl: 'clean',
+  dcl: 'clean',
   clj: 'clojure',
   boot: 'clojure',
   cl2: 'clojure',
@@ -253,6 +262,7 @@ const languagesToExt: { [_: string]: string } = {
   'cljs.hl': 'clojure',
   cljscm: 'clojure',
   cljx: 'clojure',
+  edn: 'clojure',
   hic: 'clojure',
   'clojure-repl': 'clojure-repl',
   cmake: 'cmake',
@@ -359,6 +369,7 @@ const languagesToExt: { [_: string]: string } = {
   gcode: 'gcode',
   nc: 'gcode',
   gherkin: 'gherkin',
+  feature: 'gherkin',
   glsl: 'glsl',
   fp: 'glsl',
   frag: 'glsl',
@@ -382,6 +393,8 @@ const languagesToExt: { [_: string]: string } = {
   golo: 'golo',
   gololang: 'golo',
   gradle: 'gradle',
+  graphql: 'graphql',
+  gql: 'graphql',
   groovy: 'groovy',
   grt: 'groovy',
   gtpl: 'groovy',
@@ -428,6 +441,7 @@ const languagesToExt: { [_: string]: string } = {
   jsm: 'javascript',
   jss: 'javascript',
   mjs: 'javascript',
+  cjs: 'javascript',
   njs: 'javascript',
   pac: 'javascript',
   sjs: 'javascript',
@@ -437,6 +451,8 @@ const languagesToExt: { [_: string]: string } = {
   cfc: 'javascript',
   'jboss-cli': 'jboss-cli',
   json: 'json',
+  jsonc: 'json',
+  json5: 'json',
   avsc: 'json',
   geojson: 'json',
   gltf: 'json',
@@ -525,6 +541,7 @@ const languagesToExt: { [_: string]: string } = {
   mll: 'ocaml',
   mly: 'ocaml',
   openscad: 'openscad',
+  scad: 'openscad',
   oxygene: 'oxygene',
   parser3: 'parser3',
   pf: 'pf',
@@ -609,6 +626,7 @@ const languagesToExt: { [_: string]: string } = {
   ss: 'scheme',
   rkt: 'scheme',
   scilab: 'scilab',
+  sci: 'scilab',
   scss: 'scss',
   shell: 'shell',
   smali: 'smali',
@@ -626,9 +644,12 @@ const languagesToExt: { [_: string]: string } = {
   stan: 'stan',
   stanfuncs: 'stan',
   stata: 'stata',
+  do: 'stata',
+  ado: 'stata',
   step21: 'step21',
   step: 'step21',
   stp: 'step21',
+  p21: 'step21',
   styl: 'stylus',
   subunit: 'subunit',
   swift: 'swift',
@@ -646,12 +667,15 @@ const languagesToExt: { [_: string]: string } = {
   tcl: 'tcl',
   adp: 'tcl',
   tm: 'tcl',
+  tk: 'tcl',
   thrift: 'thrift',
   tp: 'tp',
   twig: 'twig',
   craftcms: 'twig',
   ts: 'typescript',
   tsx: 'typescript',
+  mts: 'typescript',
+  cts: 'typescript',
   vala: 'vala',
   vbnet: 'vbnet',
   vb: 'vbnet',
@@ -660,6 +684,8 @@ const languagesToExt: { [_: string]: string } = {
   'vbscript-html': 'vbscript-html',
   v: 'verilog',
   veo: 'verilog',
+  sv: 'verilog',
+  svh: 'verilog',
   vhdl: 'vhdl',
   vhd: 'vhdl',
   vhf: 'vhdl',
@@ -674,13 +700,18 @@ const languagesToExt: { [_: string]: string } = {
   xquery: 'xquery',
   xpath: 'xquery',
   xq: 'xquery',
+  xqm: 'xquery',
   zephir: 'zephir',
   zep: 'zephir',
 };
 
 export function getLanguage(fileExtension: string): string {
+  // Extensions such as `.R` and `.F90` are often in upper case.
+  const extension = [fileExtension, fileExtension.toLowerCase()].find(isKnownExtension);
+  return extension === undefined ? 'plaintext' : languagesToExt[extension];
+}
+
+function isKnownExtension(fileExtension: string): boolean {
   // Only the map's own keys: an extension such as `.constructor` names an Object.prototype member.
-  return Object.prototype.hasOwnProperty.call(languagesToExt, fileExtension)
-    ? languagesToExt[fileExtension]
-    : 'plaintext';
+  return Object.prototype.hasOwnProperty.call(languagesToExt, fileExtension);
 }
