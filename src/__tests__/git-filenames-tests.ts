@@ -129,3 +129,110 @@ it.each([
     rmSync(cwd, { force: true, recursive: true });
   }
 });
+
+it.each([
+  { args: ['--no-prefix'], config: {} },
+  { args: ['--no-prefix'], config: { srcPrefix: '', dstPrefix: '' } },
+  { args: ['--no-prefix'], config: { srcPrefix: 'a/', dstPrefix: 'b/' } },
+  { args: ['--no-prefix'], config: { srcPrefix: 'x/', dstPrefix: 'x/' } },
+  { args: ['--src-prefix=a/', '--dst-prefix=b/'], config: {} },
+  { args: ['--src-prefix=a/', '--dst-prefix=b/'], config: { srcPrefix: '', dstPrefix: '' } },
+  { args: ['--src-prefix=a/', '--dst-prefix=a/'], config: { srcPrefix: 'a/', dstPrefix: 'a/' } },
+  { args: ['--src-prefix=a/', '--dst-prefix='], config: { srcPrefix: 'a/', dstPrefix: '' } },
+  { args: ['--src-prefix=', '--dst-prefix=b/'], config: { srcPrefix: '', dstPrefix: 'b/' } },
+])('keeps directories named like a git prefix with git diff $args and $config', ({ args, config }) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'diff2html-git-'));
+  const git = (...gitArgs: string[]) => execFileSync('git', gitArgs, { cwd, encoding: 'utf8' });
+  const lines = 'one\ntwo\nthree\nfour\n';
+
+  try {
+    git('init', '--quiet');
+    for (const directory of ['a', 'b', 'c', 'i', 'o', 'w']) mkdirSync(join(cwd, directory));
+    writeFileSync(join(cwd, 'a/edited.txt'), 'old\n');
+    writeFileSync(join(cwd, 'b/ünï.txt'), 'old\n');
+    writeFileSync(join(cwd, 'c/deleted.txt'), 'old\n');
+    writeFileSync(join(cwd, 'c/image.bin'), '\0old');
+    writeFileSync(join(cwd, 'c/original.txt'), 'five\nsix\nseven\neight\n');
+    writeFileSync(join(cwd, 'i/run.sh'), 'echo\n');
+    writeFileSync(join(cwd, 'o/renamed.txt'), lines);
+    git('add', '--all');
+    const base = git('write-tree').trim();
+
+    writeFileSync(join(cwd, 'a/edited.txt'), 'new\n');
+    writeFileSync(join(cwd, 'b/copied.txt'), 'five\nsix\nseven\neight\nnine\n');
+    writeFileSync(join(cwd, 'b/ünï.txt'), 'new\n');
+    git('rm', '--quiet', '--force', 'c/deleted.txt', 'o/renamed.txt');
+    writeFileSync(join(cwd, 'c/image.bin'), '\0new');
+    writeFileSync(join(cwd, 'w/added.txt'), 'new\n');
+    writeFileSync(join(cwd, 'w/renamed.txt'), `${lines}five\n`);
+    git('add', '--all');
+    git('update-index', '--chmod=+x', 'i/run.sh');
+
+    const quotePath = ['-c', 'core.quotePath=true'];
+    const findMoves = ['--find-renames', '--find-copies-harder'];
+    const diff = git(...quotePath, 'diff', '--cached', ...findMoves, '--no-color', '--no-ext-diff', ...args, base);
+    expect(parse(diff, config).map(({ oldName, newName }) => [oldName, newName])).toEqual([
+      ['a/edited.txt', 'a/edited.txt'],
+      ['c/original.txt', 'b/copied.txt'],
+      ['b/ünï.txt', 'b/ünï.txt'],
+      ['c/deleted.txt', '/dev/null'],
+      ['c/image.bin', 'c/image.bin'],
+      ['i/run.sh', 'i/run.sh'],
+      ['/dev/null', 'w/added.txt'],
+      ['o/renamed.txt', 'w/renamed.txt'],
+    ]);
+  } finally {
+    rmSync(cwd, { force: true, recursive: true });
+  }
+});
+
+it.each([['--no-prefix'], ['--src-prefix=a/', '--dst-prefix=b/']])(
+  'keeps a directory named like a git prefix in a combined diff with %s',
+  (...args) => {
+    const cwd = mkdtempSync(join(tmpdir(), 'diff2html-git-'));
+    const git = (...gitArgs: string[]) => execFileSync('git', gitArgs, { cwd, encoding: 'utf8' });
+    const commit = (content: string, ...parents: string[]) => {
+      writeFileSync(join(cwd, 'a/merged.txt'), content);
+      git('add', '--all');
+      const user = ['-c', 'user.name=test', '-c', 'user.email=test@example.com'];
+      const parentArgs = parents.flatMap(parent => ['-p', parent]);
+      return git(...user, 'commit-tree', '-m', 'commit', ...parentArgs, git('write-tree').trim()).trim();
+    };
+
+    try {
+      git('init', '--quiet');
+      mkdirSync(join(cwd, 'a'));
+      const base = commit('base\n');
+      const merge = commit('merged\n', commit('ours\n', base), commit('theirs\n', base));
+
+      const diff = git('show', '--format=', '--no-color', '--no-ext-diff', ...args, merge);
+      expect(diff).toContain('diff --cc a/merged.txt\n');
+      expect(parse(diff).map(({ oldName, newName }) => [oldName, newName])).toEqual([['a/merged.txt', 'a/merged.txt']]);
+    } finally {
+      rmSync(cwd, { force: true, recursive: true });
+    }
+  },
+);
+
+// `git diff --src-prefix= --dst-prefix=b/` writes the same text for `a/notes.txt`, so only the settings can tell.
+it('names both files when git diff --no-index compares a file with one in a directory named like a git prefix', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'diff2html-git-'));
+
+  try {
+    mkdirSync(join(cwd, 'a'));
+    writeFileSync(join(cwd, 'notes.txt'), 'old\n');
+    writeFileSync(join(cwd, 'a/notes.txt'), 'new\n');
+
+    const args = ['--no-index', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/'];
+    const { stdout } = spawnSync('git', ['diff', ...args, 'notes.txt', 'a/notes.txt'], { cwd, encoding: 'utf8' });
+    expect(stdout).toContain('diff --git a/notes.txt b/a/notes.txt\n');
+
+    const names = (config = {}) => parse(stdout, config).map(({ oldName, newName }) => [oldName, newName]);
+    expect(names()).toEqual([['notes.txt', 'a/notes.txt']]);
+    expect(names({ dstPrefix: 'b/' })).toEqual([['notes.txt', 'a/notes.txt']]);
+    expect(names({ srcPrefix: null, dstPrefix: null })).toEqual([['notes.txt', 'a/notes.txt']]);
+    expect(names({ srcPrefix: '', dstPrefix: 'b/' })).toEqual([['a/notes.txt', 'a/notes.txt']]);
+  } finally {
+    rmSync(cwd, { force: true, recursive: true });
+  }
+});

@@ -160,8 +160,11 @@ function unquoteFilename(filename: string): string {
 }
 
 const baseDiffFilenamePrefixes = ['a/', 'b/', 'i/', 'w/', 'c/', 'o/'];
-function getFilename(path: string, extraPrefix?: string): string {
+/** The name in @path without its prefix. @exactName is the name without a prefix, when another line shows it. */
+function getFilename(path: string, extraPrefix?: string, exactName?: string | null): string {
   const filename = unquoteFilename(path);
+  // There is no prefix, so what looks like one is a directory.
+  if (filename === exactName) return filename;
   // A name that is only the configured prefix is a file with that name.
   const prefixes =
     extraPrefix && extraPrefix !== filename ? [...baseDiffFilenamePrefixes, extraPrefix] : baseDiffFilenamePrefixes;
@@ -170,7 +173,7 @@ function getFilename(path: string, extraPrefix?: string): string {
   return filename.slice(prefixLength);
 }
 
-function getHeaderFilename(line: string, isGitDiff: boolean, extraPrefix?: string): string {
+function getHeaderFilename(line: string, isGitDiff: boolean, extraPrefix?: string, exactName?: string | null): string {
   let path = line.slice(4); // Skip `--- ` or `+++ `.
   if (path.endsWith('\t')) {
     // Git may put a tab after the path, outside the quotes. Strip it before unquoting.
@@ -185,7 +188,24 @@ function getHeaderFilename(line: string, isGitDiff: boolean, extraPrefix?: strin
     // e.g. 2016-10-25 11:37:14.000000000 +0200.
     path = stripTimestamp(path);
   }
-  return getFilename(path, extraPrefix);
+  return getFilename(path, extraPrefix, exactName);
+}
+
+/**
+ * The path in the two names of a `diff --git` line. Git writes the same path after both prefixes, unless it compares two
+ * paths, as for a rename, a copy or `--no-index`. So the line shows the path when the configured prefixes leave the same
+ * one on both sides, or when both names are equal: git's own prefixes differ, so equal names have none.
+ *
+ * Null when the line does not show it. That includes a prefix on one side only without both prefixes configured, as
+ * `diff --git a/x b/a/x` is also what `git diff --no-index x a/x` writes.
+ */
+function getGitPath([src, dst]: [string, string], { srcPrefix, dstPrefix }: DiffParserConfig): string | null {
+  if (typeof srcPrefix === 'string' && typeof dstPrefix === 'string') {
+    const oldName = unquoteFilename(src);
+    const path = oldName.slice(srcPrefix.length);
+    if (oldName === srcPrefix + path && unquoteFilename(dst) === dstPrefix + path) return path;
+  }
+  return src === dst ? unquoteFilename(src) : null;
 }
 
 /**
@@ -213,6 +233,10 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
 
   let possibleOldName: string | null = null;
   let possibleNewName: string | null = null;
+
+  // names of the current git file from lines that show them without a prefix, to tell a prefix from a directory
+  let exactOldName: string | null = null;
+  let exactNewName: string | null = null;
 
   /* Diff Header */
   const oldFileNameHeader = '--- ';
@@ -293,6 +317,8 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     saveBlock();
     saveFile();
     isCombinedFile = false;
+    exactOldName = null;
+    exactNewName = null;
 
     // eslint-disable-next-line
     // @ts-ignore
@@ -597,11 +623,13 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
 
       // diff --git a/blocked_delta_results.png b/blocked_delta_results.png
       if ((values = splitGitDiffStart(line, config))) {
-        possibleOldName = getFilename(values[0], config.srcPrefix);
-        possibleNewName = getFilename(values[1], config.dstPrefix);
+        exactOldName = exactNewName = getGitPath(values, config);
+        possibleOldName = getFilename(values[0], config.srcPrefix, exactOldName);
+        possibleNewName = getFilename(values[1], config.dstPrefix, exactNewName);
       } else if ((values = combinedDiffStart.exec(line))) {
         // A combined diff names the file once, and a binary file has no ---/+++ lines to name it.
-        possibleOldName = possibleNewName = unquoteFilename(values[1]);
+        exactOldName = exactNewName = unquoteFilename(values[1]);
+        possibleOldName = possibleNewName = exactOldName;
       }
 
       if (currentFile === null) {
@@ -693,7 +721,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
         currentFile &&
         !currentFile.oldName &&
         line.startsWith('--- ') &&
-        (values = getHeaderFilename(line, currentFile.isGitDiff, config.srcPrefix))
+        (values = getHeaderFilename(line, currentFile.isGitDiff, config.srcPrefix, exactOldName))
       ) {
         currentFile.oldName = values;
         currentFile.language = getExtension(currentFile.oldName, currentFile.language);
@@ -708,7 +736,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
         currentFile &&
         !currentFile.newName &&
         line.startsWith('+++ ') &&
-        (values = getHeaderFilename(line, currentFile.isGitDiff, config.dstPrefix))
+        (values = getHeaderFilename(line, currentFile.isGitDiff, config.dstPrefix, exactNewName))
       ) {
         currentFile.newName = values;
         currentFile.language = getExtension(currentFile.newName, currentFile.language);
@@ -770,31 +798,35 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
       currentFile.newFileMode = values[1];
       currentFile.isNew = true;
     } else if ((values = copyFrom.exec(line))) {
+      exactOldName = unquoteFilename(values[1]);
       if (!existHunkHeader(lineIndex)) {
-        currentFile.oldName = unquoteFilename(values[1]);
+        currentFile.oldName = exactOldName;
       }
       currentFile.isCopy = true;
     } else if ((values = copyTo.exec(line))) {
+      exactNewName = unquoteFilename(values[1]);
       if (!existHunkHeader(lineIndex)) {
-        currentFile.newName = unquoteFilename(values[1]);
+        currentFile.newName = exactNewName;
       }
       currentFile.isCopy = true;
     } else if ((values = renameFrom.exec(line))) {
+      exactOldName = unquoteFilename(values[1]);
       if (!existHunkHeader(lineIndex)) {
-        currentFile.oldName = unquoteFilename(values[1]);
+        currentFile.oldName = exactOldName;
       }
       currentFile.isRename = true;
     } else if ((values = renameTo.exec(line))) {
+      exactNewName = unquoteFilename(values[1]);
       if (!existHunkHeader(lineIndex)) {
-        currentFile.newName = unquoteFilename(values[1]);
+        currentFile.newName = exactNewName;
       }
       currentFile.isRename = true;
     } else if ((values = splitGitBinaryFiles(line, config))) {
       currentFile.isBinary = true;
       // Rename and copy lines name each file alone, so they are exact where this line can be ambiguous.
       if (!((currentFile.isRename || currentFile.isCopy) && currentFile.oldName && currentFile.newName)) {
-        currentFile.oldName = getFilename(values[0], config.srcPrefix);
-        currentFile.newName = getFilename(values[1], config.dstPrefix);
+        currentFile.oldName = getFilename(values[0], config.srcPrefix, exactOldName);
+        currentFile.newName = getFilename(values[1], config.dstPrefix, exactNewName);
       }
       startBinaryBlock();
     } else if (line === 'Binary files differ') {
