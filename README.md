@@ -468,7 +468,9 @@ The HTML output accepts a Javascript object with configuration. Possible options
   side-by-side uses the separate `side-by-side-wrapped-*` templates for its single paired table.
 
 - `highlightLanguages`: Map of extension to language name, used for highlighting. This overrides the default language
-  detection based on file extensions.
+  detection based on file extensions. A file without an extension is looked up by its whole name, and a dotfile by its
+  name without the dot. For example, `new Map([['jenkinsfile', 'groovy'], ['bashrc', 'bash']])` is for `Jenkinsfile` and
+  `.bashrc`. `CMakeLists.txt` is looked up as `cmake`, not as `txt`.
 - `colorScheme`: color scheme to use for the diff, default is `light`. Possible values are `light`, `dark`, and `auto`
   which will use the browser's preferred color scheme.
 

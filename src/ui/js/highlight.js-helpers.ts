@@ -396,6 +396,10 @@ const languagesToExt: { [_: string]: string } = {
   // highlight.js gives these to PureBasic and Nested Text, but they are also protobuf and N-Triples files.
   nt: 'plaintext',
   pb: 'plaintext',
+  // highlight.js gives this to shell sessions, but `bin/console` is a script in Ruby or PHP.
+  console: 'plaintext',
+  // highlight.js gives this to Python profiler results, but `.profile` is a shell file.
+  profile: 'bash',
   // Older versions of highlight.js do not know these.
   ex: 'elixir',
   exs: 'elixir',
@@ -406,7 +410,10 @@ const languagesToExt: { [_: string]: string } = {
   zsh: 'bash',
 };
 
-/** The highlight.js name of the language of files with @fileExtension, or `plaintext` when @hljs does not know it. */
+/**
+ * The highlight.js name of the language of files with @fileExtension, which is the whole name of a file that has no
+ * extension, or `plaintext` when @hljs does not know it.
+ */
 export function getLanguage(fileExtension: string, hljs: Pick<HLJSApi, 'getLanguage' | 'listLanguages'>): string {
   // Extensions such as `.R` and `.F90` are often in upper case.
   const extension = fileExtension.toLowerCase();
