@@ -3656,6 +3656,75 @@ describe('DiffParser', () => {
       expect(fourParentFile.blocks[0].lines.map(l => l.content)).toEqual(['----old', '++++new']);
     });
 
+    // git format-patch --stdout --max-parents=-1 --diff-merges=cc -1 94be901
+    it('should ignore the format-patch signature after a real merge of this repository', () => {
+      const patch = [
+        'From 94be9010f15e953461792fce75521f5b706039b0 Mon Sep 17 00:00:00 2001',
+        'Subject: [PATCH] Merge pull request #130 from dickeylth/patch-1',
+        '',
+        'diff --cc README.md',
+        'index 30517fe,36ad933..63e56ab',
+        '--- a/README.md',
+        '+++ b/README.md',
+        '@@@ -76,11 -76,11 +76,11 @@@ let dif2html = require("diff2html").Dif',
+        '  ',
+        '  ## API',
+        '  ',
+        '- > Pretty HTML diff',
+        '+ > Intermediate Json From Git Word Diff Output',
+        '  ',
+        ' -    getJsonFromDiff(input: string, configuration?: Options): Result',
+        ' +    getJsonFromDiff(input: string, configuration?: Options): Result[]',
+        '  ',
+        '- > Intermediate Json From Git Word Diff Output',
+        '+ > Pretty HTML diff',
+        '  ',
+        '      getPrettyHtml(input: any, configuration?: Options): string',
+        '  ',
+        '-- ',
+        '2.98.0',
+        '',
+      ].join('\n');
+      const files = parse(patch);
+      expect(files.map(file => [file.newName, file.addedLines, file.deletedLines])).toEqual([['README.md', 3, 3]]);
+      expect(files).toEqual(parse(patch.slice(patch.indexOf('diff --cc'), patch.indexOf('-- \n'))));
+    });
+
+    it.each([
+      ['lines that only one parent has', '@@@ -1,2 -1,2 +1,3 @@@', ['  a', ' +ours', '+ theirs']],
+      ['a deletion from the second parent that git left out', '@@@ -1,2 -1,3 +1,2 @@@', ['  a', '- ours', '++both']],
+    ])('should ignore the format-patch signature after a combined diff with %s', (_, header, lines) => {
+      const [file] = parse(
+        [
+          'From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001',
+          '',
+          'diff --cc f.txt',
+          'index 1,2..3',
+          '--- a/f.txt',
+          '+++ b/f.txt',
+          header,
+          ...lines,
+          '-- ',
+          '2.53.0',
+          '',
+        ].join('\n'),
+      );
+      expect(file.blocks[0].lines.map(l => l.content)).toEqual(lines);
+    });
+
+    it('should keep a real deletion of `- ` in the patch after a combined diff', () => {
+      const envelope = 'From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001\n\n';
+      const merge =
+        'diff --cc f.txt\nindex 1,2..3\n--- a/f.txt\n+++ b/f.txt\n@@@ -1 -1 +1 @@@\n- a\n -b\n++c\n-- \n2.53.0\n\n';
+      const next =
+        'diff --git a/g.txt b/g.txt\nindex 1..2 100644\n--- a/g.txt\n+++ b/g.txt\n@@ -1,2 +0,0 @@\n-x\n-- \n-- \n2.53.0\n';
+      const files = parse(envelope + merge + envelope + next);
+      expect(files.map(file => file.blocks[0].lines.map(l => l.content))).toEqual([
+        ['- a', ' -b', '++c'],
+        ['-x', '-- '],
+      ]);
+    });
+
     describe('text after a complete hunk', () => {
       const summary = (diff: string) =>
         parse(diff).map(file => [

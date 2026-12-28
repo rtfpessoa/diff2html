@@ -228,8 +228,8 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
   // lines left in the current hunk, from its header (null when unknown, as the old lines of a combined diff are)
   let oldLinesLeft: number | null = null;
   let newLinesLeft: number | null = null;
-  // per-parent old lines left in a combined hunk (null outside a combined hunk)
-  let combinedOldLinesLeft: number[] | null = null;
+  // old lines left for the first two parents of a combined hunk, the ones that a `-- ` line in it deletes from
+  let parentLinesLeft: number[] = [];
   // whether other text came after the last line of the current hunk, so the lines after it are not part of the hunk
   let isHunkOver = false;
   // whether the current git file started with `diff --cc` or `diff --combined`
@@ -368,7 +368,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     if (currentFile !== null) {
       oldLinesLeft = null;
       newLinesLeft = null;
-      combinedOldLinesLeft = null;
+      parentLinesLeft = [];
       prefixLength = 1;
       if ((values = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@.*/.exec(line))) {
         currentFile.isCombined = false;
@@ -383,10 +383,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
         currentFile.parentCount = oldRanges.length;
         oldLine = parseInt(oldRanges[0].slice(1), 10);
         oldLine2 = parseInt(oldRanges[1].slice(1), 10);
-        combinedOldLinesLeft = oldRanges.map(range => {
-          const comma = range.indexOf(',');
-          return comma === -1 ? 1 : parseInt(range.slice(comma + 1), 10);
-        });
+        parentLinesLeft = oldRanges.slice(0, 2).map(range => parseInt(range.split(',')[1] ?? '1', 10));
         newLine = parseInt(values[3], 10);
         newLinesLeft = values[4] === undefined ? 1 : parseInt(values[4], 10);
       } else {
@@ -430,11 +427,8 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     const isDeleted = !isAdded && prefix.includes('-');
     if (oldLinesLeft !== null && !isAdded) oldLinesLeft--;
     if (newLinesLeft !== null && !isDeleted) newLinesLeft--;
-    if (combinedOldLinesLeft !== null) {
-      for (let i = 0; i < combinedOldLinesLeft.length; i++) {
-        const isInParent = isAdded ? prefix[i] === ' ' : !isDeleted || prefix[i] === '-';
-        if (isInParent) combinedOldLinesLeft[i]--;
-      }
+    for (let i = 0; i < parentLinesLeft.length; i++) {
+      if (isAdded ? prefix[i] === ' ' : !isDeleted || prefix[i] === '-') parentLinesLeft[i]--;
     }
 
     // The first column is for the first parent, the one that the old line numbers are for. In a combined diff ` +` adds
@@ -521,20 +515,6 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
   }
 
   /*
-   * Checks if a `-- ` line after the current hunk starts the `git format-patch` signature rather than deleting a line.
-   * In a combined diff, `-- ` would delete a line present in the first two parents (and is too short for more than
-   * three parents), so once the new lines are read and either parent has no lines left, it must be the signature.
-   */
-  function isFormatPatchHunkComplete(): boolean {
-    if (newLinesLeft !== 0) return false;
-    if (combinedOldLinesLeft === null) return oldLinesLeft === 0;
-    return (
-      combinedOldLinesLeft.every(count => count >= 0) &&
-      (prefixLength > 3 || combinedOldLinesLeft[0] === 0 || combinedOldLinesLeft[1] === 0)
-    );
-  }
-
-  /*
    * Checks if the name in a `--- ` line is the old name of a combined diff that has more of them.
    *
    * `git show -c --combined-all-paths` writes one for each parent. The old line numbers are for the first parent, so
@@ -604,7 +584,13 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
 
     // A format-patch footer follows a complete hunk (or a file without hunks).
     // A raw diff with inaccurate counts may still contain a real `-- ` deletion.
-    if (isFormatPatch && line === '-- ' && currentFile?.isGitDiff && (!currentBlock || isFormatPatchHunkComplete())) {
+    // In a combined hunk it needs a line left in both parents, and `--cc` can leave out a deleted line that one counts.
+    if (
+      isFormatPatch &&
+      line === '-- ' &&
+      currentFile?.isGitDiff &&
+      (!currentBlock || (newLinesLeft === 0 && (oldLinesLeft === 0 || parentLinesLeft.includes(0))))
+    ) {
       inPatchSignature = true;
       return;
     }
