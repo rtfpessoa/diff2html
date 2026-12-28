@@ -229,7 +229,7 @@ describe('Diff2Html', () => {
       const result = html(diffExample1, { drawFileList: false });
       expect(result).toMatchInlineSnapshot(`
         "<div class="d2h-wrapper d2h-light-color-scheme">
-            <div id="d2h-675094" class="d2h-file-wrapper" data-lang="">
+            <div id="d2h-675094" class="d2h-file-wrapper" data-lang="sample">
             <div class="d2h-file-header">
             <span class="d2h-file-name-wrapper">
             <svg aria-hidden="true" class="d2h-icon" height="16" version="1.1" viewBox="0 0 12 16" width="12">
@@ -286,7 +286,7 @@ describe('Diff2Html', () => {
       const result = html(jsonExample1, { drawFileList: false });
       expect(result).toMatchInlineSnapshot(`
         "<div class="d2h-wrapper d2h-light-color-scheme">
-            <div id="d2h-675094" class="d2h-file-wrapper" data-lang="">
+            <div id="d2h-675094" class="d2h-file-wrapper" data-lang="sample">
             <div class="d2h-file-header">
             <span class="d2h-file-name-wrapper">
             <svg aria-hidden="true" class="d2h-icon" height="16" version="1.1" viewBox="0 0 12 16" width="12">
@@ -363,7 +363,7 @@ describe('Diff2Html', () => {
         </li>
             </ol>
         </div><div class="d2h-wrapper d2h-light-color-scheme">
-            <div id="d2h-675094" class="d2h-file-wrapper" data-lang="">
+            <div id="d2h-675094" class="d2h-file-wrapper" data-lang="sample">
             <div class="d2h-file-header">
             <span class="d2h-file-name-wrapper">
             <svg aria-hidden="true" class="d2h-icon" height="16" version="1.1" viewBox="0 0 12 16" width="12">
@@ -420,7 +420,7 @@ describe('Diff2Html', () => {
       const result = html(diffExample1, { outputFormat: OutputFormatType.SIDE_BY_SIDE, drawFileList: false });
       expect(result).toMatchInlineSnapshot(`
         "<div class="d2h-wrapper d2h-light-color-scheme">
-            <div id="d2h-675094" class="d2h-file-wrapper" data-lang="">
+            <div id="d2h-675094" class="d2h-file-wrapper" data-lang="sample">
             <div class="d2h-file-header">
               <span class="d2h-file-name-wrapper">
             <svg aria-hidden="true" class="d2h-icon" height="16" version="1.1" viewBox="0 0 12 16" width="12">
@@ -491,7 +491,7 @@ describe('Diff2Html', () => {
       const result = html(jsonExample1, { outputFormat: OutputFormatType.SIDE_BY_SIDE, drawFileList: false });
       expect(result).toMatchInlineSnapshot(`
         "<div class="d2h-wrapper d2h-light-color-scheme">
-            <div id="d2h-675094" class="d2h-file-wrapper" data-lang="">
+            <div id="d2h-675094" class="d2h-file-wrapper" data-lang="sample">
             <div class="d2h-file-header">
               <span class="d2h-file-name-wrapper">
             <svg aria-hidden="true" class="d2h-icon" height="16" version="1.1" viewBox="0 0 12 16" width="12">
@@ -582,7 +582,7 @@ describe('Diff2Html', () => {
         </li>
             </ol>
         </div><div class="d2h-wrapper d2h-light-color-scheme">
-            <div id="d2h-675094" class="d2h-file-wrapper" data-lang="">
+            <div id="d2h-675094" class="d2h-file-wrapper" data-lang="sample">
             <div class="d2h-file-header">
               <span class="d2h-file-name-wrapper">
             <svg aria-hidden="true" class="d2h-icon" height="16" version="1.1" viewBox="0 0 12 16" width="12">
@@ -1295,7 +1295,7 @@ describe('Diff2Html', () => {
         });
         expect(result).toMatchInlineSnapshot(`
           "<div class="d2h-wrapper d2h-auto-color-scheme">
-              <div id="d2h-675094" class="d2h-file-wrapper" data-lang="">
+              <div id="d2h-675094" class="d2h-file-wrapper" data-lang="sample">
               <div class="d2h-file-header">
               <span class="d2h-file-name-wrapper">
               <svg aria-hidden="true" class="d2h-icon" height="16" version="1.1" viewBox="0 0 12 16" width="12">
@@ -1375,7 +1375,7 @@ describe('Diff2Html', () => {
                   </li>
                       </ol>
                   </div><div class="d2h-wrapper d2h-auto-color-scheme">
-                      <div id="d2h-675094" class="d2h-file-wrapper" data-lang="">
+                      <div id="d2h-675094" class="d2h-file-wrapper" data-lang="sample">
                       <div class="d2h-file-header">
                       <span class="d2h-file-name-wrapper">
                       <svg aria-hidden="true" class="d2h-icon" height="16" version="1.1" viewBox="0 0 12 16" width="12">
@@ -1437,7 +1437,7 @@ describe('Diff2Html', () => {
         });
         expect(result).toMatchInlineSnapshot(`
           "<div class="d2h-wrapper d2h-dark-color-scheme">
-              <div id="d2h-675094" class="d2h-file-wrapper" data-lang="">
+              <div id="d2h-675094" class="d2h-file-wrapper" data-lang="sample">
               <div class="d2h-file-header">
               <span class="d2h-file-name-wrapper">
               <svg aria-hidden="true" class="d2h-icon" height="16" version="1.1" viewBox="0 0 12 16" width="12">
@@ -1517,7 +1517,7 @@ describe('Diff2Html', () => {
                   </li>
                       </ol>
                   </div><div class="d2h-wrapper d2h-dark-color-scheme">
-                      <div id="d2h-675094" class="d2h-file-wrapper" data-lang="">
+                      <div id="d2h-675094" class="d2h-file-wrapper" data-lang="sample">
                       <div class="d2h-file-header">
                       <span class="d2h-file-name-wrapper">
                       <svg aria-hidden="true" class="d2h-icon" height="16" version="1.1" viewBox="0 0 12 16" width="12">

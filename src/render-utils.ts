@@ -246,6 +246,23 @@ export function filenameDiff(file: DiffFileName): string {
   }
 }
 
+/** The last path component of the name that @file has now, or had before it was deleted. */
+function getBasename(file: DiffFileName): string {
+  const name = isDevNullName(file.newName) ? file.oldName : file.newName;
+  return name.slice(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1);
+}
+
+/**
+ * @file with what the highlighter looks up in `language`: its extension, or its whole name when it has none, as with
+ * `Makefile`. The parsed data has no `language` for such a file, unless its old name had an extension.
+ */
+export function withLanguageName(file: DiffFile): DiffFile {
+  const basename = getBasename(file);
+  // The one common name with an extension that says nothing about its language.
+  if (basename === 'CMakeLists.txt') return { ...file, language: 'cmake' };
+  return file.language ? file : { ...file, language: basename };
+}
+
 /**
  * Generates a unique string numerical identifier based on the names of the file diff
  */

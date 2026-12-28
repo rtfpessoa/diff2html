@@ -6,7 +6,8 @@ import hljs from 'highlight.js';
 import javascript from 'highlight.js/lib/languages/javascript';
 import plaintext from 'highlight.js/lib/languages/plaintext';
 
-import { Diff2HtmlUI } from '../ui/js/diff2html-ui-base';
+import { html, parse } from '../diff2html';
+import { Diff2HtmlUI, Diff2HtmlUIConfig } from '../ui/js/diff2html-ui-base';
 import { getLanguage } from '../ui/js/highlight.js-helpers';
 
 const smallHljs = hljs.newInstance();
@@ -34,11 +35,13 @@ describe('getLanguage', () => {
     // The names that stand for something else as a file extension, or that two languages of highlight.js share.
     const exceptions = new Map([
       ['asc', 'asciidoc'],
+      ['console', 'plaintext'],
       ['ls', 'livescript'],
       ['m', 'objectivec'],
       ['ml', 'ocaml'],
       ['nt', 'plaintext'],
       ['pb', 'plaintext'],
+      ['profile', 'bash'],
     ]);
     const names = hljs
       .listLanguages()
@@ -111,6 +114,100 @@ describe('Diff2HtmlUI.draw with highlightLanguages', () => {
     new Diff2HtmlUI(target, change(`main.${extension}`), { drawFileList: false, highlightLanguages }, hljs).draw();
 
     expect(target.querySelectorAll('.d2h-code-line-ctn.javascript')).toHaveLength(2);
+  });
+});
+
+describe('Diff2HtmlUI.draw with a file that is known by its name', () => {
+  const deleted = (path: string): string =>
+    [`diff --git a/${path} b/${path}`, 'deleted file mode 100644', `--- a/${path}`, '+++ /dev/null'].join('\n') +
+    '\n@@ -1,2 +0,0 @@\n-old\n-new\n';
+  const renamed = (from: string, to: string): string =>
+    [`diff --git a/${from} b/${to}`, `rename from ${from}`, `rename to ${to}`, `--- a/${from}`, `+++ b/${to}`].join(
+      '\n',
+    ) + '\n@@ -1 +1 @@\n-old\n+new\n';
+  const languagesOf = (diff: string | ReturnType<typeof parse>, config: Diff2HtmlUIConfig = {}): string[] => {
+    const target = document.createElement('div');
+    new Diff2HtmlUI(target, diff, { drawFileList: false, ...config }, hljs).draw();
+    const lines = [...target.querySelectorAll('.d2h-code-line-ctn')];
+    return [...new Set(lines.map(line => line.classList[line.classList.length - 1]))];
+  };
+
+  it.each([
+    ['Dockerfile', 'dockerfile'],
+    ['app/Makefile', 'makefile'],
+    ['v1.2/Makefile', 'makefile'],
+    ['app\\Makefile', 'makefile'],
+    ['CMakeLists.txt', 'cmake'],
+    ['src/CMakeLists.txt', 'cmake'],
+    ['.profile', 'bash'],
+    ['home/.profile', 'bash'],
+  ])('should highlight %s as %s', (path, language) => {
+    expect(languagesOf(change(path))).toEqual([language]);
+  });
+
+  it.each([
+    'LICENSE',
+    'README',
+    'file.',
+    'notes.txt',
+    'OldCMakeLists.txt',
+    '.gitignore',
+    'Jenkinsfile',
+    // A script in Ruby or PHP, not a shell session.
+    'bin/console',
+  ])('should show %s as plain text', path => {
+    expect(languagesOf(change(path))).toEqual(['plaintext']);
+  });
+
+  it.each([
+    ['.bashrc', { bashrc: 'bash' }, 'bash'],
+    ['home/.bashrc', { bashrc: 'bash' }, 'bash'],
+    ['ci/Jenkinsfile', { jenkinsfile: 'groovy' }, 'groovy'],
+    ['Jenkinsfile', { Jenkinsfile: 'groovy' }, 'groovy'],
+    ['Dockerfile', { dockerfile: 'bash' }, 'bash'],
+    ['Dockerfile.dev', { dev: 'dockerfile' }, 'dockerfile'],
+  ])('should highlight %s with the language from %o', (path, languages, language) => {
+    expect(languagesOf(change(path), { highlightLanguages: new Map(Object.entries(languages)) })).toEqual([language]);
+  });
+
+  it('should use the name of a deleted file', () => {
+    expect(languagesOf(deleted('Dockerfile'))).toEqual(['dockerfile']);
+  });
+
+  it('should use the new name of a renamed file', () => {
+    expect(languagesOf(renamed('Makefile', 'Dockerfile'))).toEqual(['dockerfile']);
+  });
+
+  const layouts: Diff2HtmlUIConfig[] = [
+    { outputFormat: 'line-by-line' },
+    { outputFormat: 'side-by-side' },
+    { outputFormat: 'side-by-side', wrapLines: true },
+  ];
+
+  it.each(layouts)('should use the name in the layout %o', config => {
+    const target = document.createElement('div');
+    new Diff2HtmlUI(target, change('Dockerfile'), { drawFileList: false, ...config }, hljs).draw();
+
+    expect(target.querySelector('.d2h-file-wrapper')?.getAttribute('data-lang')).toBe('Dockerfile');
+    expect(target.querySelectorAll('.dockerfile')).toHaveLength(2);
+  });
+
+  it('should use the name in parsed data, which has no language for it', () => {
+    const files = parse(change('Dockerfile') + change('CMakeLists.txt'));
+
+    expect(files.map(file => file.language)).toEqual([undefined, 'txt']);
+    expect(languagesOf(files)).toEqual(['dockerfile', 'cmake']);
+    expect(files.map(file => file.language)).toEqual([undefined, 'txt']);
+  });
+
+  it.each(layouts)('should escape the name in the HTML of the layout %o', config => {
+    const name = '"><img src=x onerror=alert(1)>';
+    const files = parse(change('Dockerfile')).map(file => ({ ...file, oldName: name, newName: name }));
+    const target = document.createElement('div');
+    target.innerHTML = html(files, { drawFileList: false, ...config });
+
+    expect(target.querySelector('img')).toBeNull();
+    expect(target.querySelector('.d2h-file-wrapper')?.getAttribute('data-lang')).toBe(name);
   });
 });
 

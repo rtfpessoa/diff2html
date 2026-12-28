@@ -73,7 +73,7 @@ export default class LineByLineRenderer {
     const fileTagTemplate = this.hoganUtils.template(tagsBaseTemplatesPath, renderUtils.getFileIcon(file));
 
     return fileDiffTemplate.render({
-      file: file,
+      file: renderUtils.withLanguageName(file),
       fileHtmlId: renderUtils.getHtmlId(file),
       diffs: diffs,
       ...(this.config.wrapLines === true ? { wrapLines: true } : {}),
