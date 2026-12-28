@@ -1920,6 +1920,29 @@ describe('DiffParser', () => {
       expect(parse(diff).map(file => [file.newName, file.language])).toEqual([['my.dir\\Makefile', undefined]]);
     });
 
+    it('should not take the language from the leading dot of a dotfile or a trailing dot', () => {
+      const diffs = [
+        'diff --git a/.gitignore b/.gitignore\n' +
+          '--- a/.gitignore\n' +
+          '+++ b/.gitignore\n' +
+          '@@ -1 +1 @@\n' +
+          '-a\n' +
+          '+b\n',
+        'diff --git a/.eslintrc.js b/.eslintrc.js\n' +
+          '--- a/.eslintrc.js\n' +
+          '+++ b/.eslintrc.js\n' +
+          '@@ -1 +1 @@\n' +
+          '-a\n' +
+          '+b\n',
+        'diff --git a/file. b/file.\n' + '--- a/file.\n' + '+++ b/file.\n' + '@@ -1 +1 @@\n' + '-a\n' + '+b\n',
+      ].join('');
+      expect(parse(diffs).map(file => [file.newName, file.language])).toEqual([
+        ['.gitignore', undefined],
+        ['.eslintrc.js', 'js'],
+        ['file.', undefined],
+      ]);
+    });
+
     it('should set the language of files without ---/+++ headers', () => {
       const diffs = [
         // A binary file has no hunk, so no ---/+++ lines name it.

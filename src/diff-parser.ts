@@ -18,8 +18,9 @@ export interface DiffParserConfig {
 /** The extension of @filename, or @language when its last path component has none, as `v1.2/Makefile` has none. */
 function getExtension(filename: string, language: string): string {
   const basename = filename.slice(Math.max(filename.lastIndexOf('/'), filename.lastIndexOf('\\')) + 1);
-  const filenameParts = basename.split('.');
-  return filenameParts.length > 1 ? filenameParts[filenameParts.length - 1] : language;
+  const dotIndex = basename.lastIndexOf('.');
+  // A leading dot names a dotfile (`.gitignore` has no extension) and a trailing dot names none either.
+  return dotIndex > 0 && dotIndex < basename.length - 1 ? basename.slice(dotIndex + 1) : language;
 }
 
 function startsWithAny(str: string, prefixes: string[]): boolean {
