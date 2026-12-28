@@ -228,6 +228,8 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
   // lines left in the current hunk, from its header (null when unknown, as the old lines of a combined diff are)
   let oldLinesLeft: number | null = null;
   let newLinesLeft: number | null = null;
+  // old lines left for the first two parents of a combined hunk, the ones that a `-- ` line in it deletes from
+  let parentLinesLeft: number[] = [];
   // whether other text came after the last line of the current hunk, so the lines after it are not part of the hunk
   let isHunkOver = false;
   // whether the current git file started with `diff --cc` or `diff --combined`
@@ -366,6 +368,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     if (currentFile !== null) {
       oldLinesLeft = null;
       newLinesLeft = null;
+      parentLinesLeft = [];
       prefixLength = 1;
       if ((values = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@.*/.exec(line))) {
         currentFile.isCombined = false;
@@ -380,6 +383,7 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
         currentFile.parentCount = oldRanges.length;
         oldLine = parseInt(oldRanges[0].slice(1), 10);
         oldLine2 = parseInt(oldRanges[1].slice(1), 10);
+        parentLinesLeft = oldRanges.slice(0, 2).map(range => parseInt(range.split(',')[1] ?? '1', 10));
         newLine = parseInt(values[3], 10);
         newLinesLeft = values[4] === undefined ? 1 : parseInt(values[4], 10);
       } else {
@@ -423,6 +427,9 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
     const isDeleted = !isAdded && prefix.includes('-');
     if (oldLinesLeft !== null && !isAdded) oldLinesLeft--;
     if (newLinesLeft !== null && !isDeleted) newLinesLeft--;
+    for (let i = 0; i < parentLinesLeft.length; i++) {
+      if (isAdded ? prefix[i] === ' ' : !isDeleted || prefix[i] === '-') parentLinesLeft[i]--;
+    }
 
     // The first column is for the first parent, the one that the old line numbers are for. In a combined diff ` +` adds
     // a line that the first parent already has, and ` -` deletes one that only another parent has.
@@ -577,11 +584,12 @@ export function parse(diffInput: string, config: DiffParserConfig = {}): DiffFil
 
     // A format-patch footer follows a complete hunk (or a file without hunks).
     // A raw diff with inaccurate counts may still contain a real `-- ` deletion.
+    // In a combined hunk it needs a line left in both parents, and `--cc` can leave out a deleted line that one counts.
     if (
       isFormatPatch &&
       line === '-- ' &&
       currentFile?.isGitDiff &&
-      (!currentBlock || (oldLinesLeft === 0 && newLinesLeft === 0))
+      (!currentBlock || (newLinesLeft === 0 && (oldLinesLeft === 0 || parentLinesLeft.includes(0))))
     ) {
       inPatchSignature = true;
       return;
