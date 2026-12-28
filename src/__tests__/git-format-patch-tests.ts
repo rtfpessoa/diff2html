@@ -57,3 +57,62 @@ it('ignores custom signatures in real Git mail without dropping deletions or the
     rmSync(cwd, { force: true, recursive: true });
   }
 });
+
+it.each(['-c', '--diff-merges=cc'])(
+  'ignores signatures after combined diffs in real Git mail (%s) without dropping trailing deletions or the next patch',
+  mergeFlag => {
+    const cwd = mkdtempSync(join(tmpdir(), 'diff2html-format-patch-combined-'));
+    const git = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' });
+    const commit = (content: string, message: string, ...parents: string[]) => {
+      writeFileSync(join(cwd, 'file.txt'), content);
+      git('add', '--all');
+      return git('commit-tree', git('write-tree').trim(), ...parents.flatMap(p => ['-p', p]), '-m', message).trim();
+    };
+
+    try {
+      git('init', '--quiet');
+      git('config', 'user.name', 'Diff Fixture');
+      git('config', 'user.email', 'diff@example.invalid');
+      git('config', 'commit.gpgSign', 'false');
+
+      const base = commit('a\nb\nc\n', 'Original');
+      const ours = commit('a\nours\nc\n', 'Ours', base);
+      const theirs = commit('a\ntheirs\nc\n', 'Theirs', base);
+      const merge = commit('a\nboth\nc\n', 'Merge', ours, theirs);
+
+      const trailingBase = commit('x\nb\n \n', 'Trailing space base', merge);
+      const trailingOurs = commit('ours\nb\n \n', 'Trailing ours', trailingBase);
+      const trailingTheirs = commit('theirs\nb\n \n', 'Trailing theirs', trailingBase);
+      const trailingMerge = commit('both\nb\n', 'Merge deleting trailing space', trailingOurs, trailingTheirs);
+      const followUp = commit('both\nb\nafter\n', 'Follow-up', trailingMerge);
+
+      const patch = git(
+        'format-patch',
+        '--stdout',
+        '--no-cover-letter',
+        '--no-color',
+        '--max-parents=-1',
+        mergeFlag,
+        '--signature',
+        'custom signature\n+not added\n-not deleted\n not context',
+        `${ours}..${followUp}`,
+      );
+
+      expect(patch).toContain('-- \ncustom signature\n+not added\n-not deleted\n not context\n');
+      const files = parse(patch);
+      const combined = files.filter(file => file.isCombined);
+      expect(combined.map(({ newName, addedLines, deletedLines }) => [newName, addedLines, deletedLines])).toEqual([
+        ['file.txt', 1, 2],
+        ['file.txt', 1, 3],
+      ]);
+      expect(combined.map(file => file.blocks[0].lines.map(line => line.content))).toEqual([
+        ['  a', '- ours', ' -theirs', '++both', '  c'],
+        ['- ours', ' -theirs', '++both', '  b', '-- '],
+      ]);
+      expect(files[files.length - 1].blocks[0].lines.map(line => line.content)).toEqual([' both', ' b', '+after']);
+      expect(parse(patch.replace(/\n/g, '\r\n'))).toEqual(files);
+    } finally {
+      rmSync(cwd, { force: true, recursive: true });
+    }
+  },
+);

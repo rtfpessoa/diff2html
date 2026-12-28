@@ -3605,6 +3605,57 @@ describe('DiffParser', () => {
       expect(file.blocks[0].lines.map(l => l.content)).toEqual([' a', ' b', '+c']);
     });
 
+    it('should ignore the format-patch signature after a combined diff while keeping real trailing deletions', () => {
+      const envelope = 'From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001\n\n';
+      const octopus =
+        envelope +
+        'diff --combined f.txt\n' +
+        'index 1,2,3..4\n' +
+        '--- a/f.txt\n' +
+        '+++ b/f.txt\n' +
+        '@@@@ -1,2 -1,2 -1 +1 @@@@\n' +
+        '   a\n' +
+        '-- \n' +
+        '-- \n' +
+        '2.53.0\n';
+      const [octopusFile] = parse(octopus);
+      expect(octopusFile.deletedLines).toBe(1);
+      expect(octopusFile.blocks[0].lines.map(l => l.content)).toEqual(['   a', '-- ']);
+
+      // In `--cc` dense mode git may omit a single-parent deletion still counted in that parent's header.
+      const dense =
+        envelope +
+        'diff --cc f.txt\n' +
+        'index 1,2..3\n' +
+        '--- a/f.txt\n' +
+        '+++ b/f.txt\n' +
+        '@@@ -1,3 -1,2 +1,2 @@@\n' +
+        '  a\n' +
+        '- ours\n' +
+        ' -theirs\n' +
+        '++both\n' +
+        '-- \n' +
+        '2.53.0\n';
+      const [denseFile] = parse(dense);
+      expect(denseFile.deletedLines).toBe(2);
+      expect(denseFile.blocks[0].lines.map(l => l.content)).toEqual(['  a', '- ours', ' -theirs', '++both']);
+
+      const fourParents =
+        envelope +
+        'diff --cc f.txt\n' +
+        'index 1,2,3,4..5\n' +
+        '--- a/f.txt\n' +
+        '+++ b/f.txt\n' +
+        '@@@@@ -1 -1 -1 -1 +1 @@@@@\n' +
+        '----old\n' +
+        '++++new\n' +
+        '-- \n' +
+        '2.53.0\n';
+      const [fourParentFile] = parse(fourParents);
+      expect(fourParentFile.deletedLines).toBe(1);
+      expect(fourParentFile.blocks[0].lines.map(l => l.content)).toEqual(['----old', '++++new']);
+    });
+
     describe('text after a complete hunk', () => {
       const summary = (diff: string) =>
         parse(diff).map(file => [
