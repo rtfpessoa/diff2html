@@ -44,6 +44,7 @@ export default class LineByLineRenderer {
 
   render(diffFiles: DiffFile[]): string {
     this.highlightBudget = renderUtils.newHighlightBudget(diffFiles, this.config);
+    const fileHtmlIds = renderUtils.getHtmlIds(diffFiles);
     const diffsHtml = diffFiles
       .map((file, fileIndex) => {
         let diffs;
@@ -52,7 +53,7 @@ export default class LineByLineRenderer {
         } else {
           diffs = this.generateEmptyDiff();
         }
-        return this.makeFileDiffHtml(file, diffs);
+        return this.makeFileDiffHtml(file, diffs, fileHtmlIds[fileIndex]);
       })
       .join('\n');
     // Direct calls to the public methods after this render are not limited, as before the budget existed.
@@ -64,7 +65,7 @@ export default class LineByLineRenderer {
     });
   }
 
-  makeFileDiffHtml(file: DiffFile, diffs: string): string {
+  makeFileDiffHtml(file: DiffFile, diffs: string, fileHtmlId = renderUtils.getHtmlId(file)): string {
     if (this.config.renderNothingWhenEmpty && Array.isArray(file.blocks) && file.blocks.length === 0) return '';
 
     const fileDiffTemplate = this.hoganUtils.template(baseTemplatesPath, 'file-diff');
@@ -74,7 +75,7 @@ export default class LineByLineRenderer {
 
     return fileDiffTemplate.render({
       file: renderUtils.withLanguageName(file),
-      fileHtmlId: renderUtils.getHtmlId(file),
+      fileHtmlId,
       diffs: diffs,
       ...(this.config.wrapLines === true ? { wrapLines: true } : {}),
       filePath: filePathTemplate.render(

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { escapeForHtml, getHtmlId, filenameDiff, getFileIcon, diffHighlight } from '../render-utils';
+import { escapeForHtml, getHtmlId, getHtmlIds, filenameDiff, getFileIcon, diffHighlight } from '../render-utils';
 import { DiffFile, DiffStyleType, LineMatchingType } from '../types';
 
 describe('Utils', () => {
@@ -53,6 +53,15 @@ describe('Utils', () => {
         newName: 'sample.js',
       });
       expect(result).toBe('d2h-960013');
+    });
+  });
+
+  describe('getHtmlIds', () => {
+    it('should number the repeated ids', () => {
+      const sample = { oldName: 'sample.js', newName: 'sample.js' };
+      const other = { oldName: 'other.js', newName: 'other.js' };
+      const result = getHtmlIds([sample, other, sample, sample]);
+      expect(result).toEqual(['d2h-960013', getHtmlId(other), 'd2h-960013-2', 'd2h-960013-3']);
     });
   });
 
