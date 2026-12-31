@@ -1601,6 +1601,36 @@ describe('Diff2Html', () => {
       },
     );
 
+    it.each([
+      { outputFormat: OutputFormatType.LINE_BY_LINE },
+      { outputFormat: OutputFormatType.SIDE_BY_SIDE },
+      { outputFormat: OutputFormatType.SIDE_BY_SIDE, wrapLines: true },
+    ])('should link to each file of a log that changes one twice with %o', config => {
+      const log = ['2', '1']
+        .map(version =>
+          [
+            `commit ${version.repeat(40)}`,
+            '',
+            `    Version ${version}`,
+            '',
+            'diff --git a/version.txt b/version.txt',
+            '--- a/version.txt',
+            '+++ b/version.txt',
+            '@@ -1 +1 @@',
+            `-${Number(version) - 1}`,
+            `+${version}`,
+            '',
+          ].join('\n'),
+        )
+        .join('\n');
+      const output = html(log, { drawFileList: true, ...config });
+      const links = Array.from(output.matchAll(/<a href="#([^"]+)" class="d2h-file-name">/g), match => match[1]);
+      const ids = Array.from(output.matchAll(/<div id="([^"]+)" class="d2h-file-wrapper"/g), match => match[1]);
+      expect(links).toHaveLength(2);
+      expect(new Set(links).size).toBe(2);
+      expect(ids).toEqual(links);
+    });
+
     it('should tag non-git binary /dev/null files as added and deleted', () => {
       const diff = 'Binary files /dev/null and new.png differ\nBinary files old.png and /dev/null differ\n';
       const output = html(diff, { drawFileList: true });

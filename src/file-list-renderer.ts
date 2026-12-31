@@ -23,13 +23,14 @@ export class FileListRenderer {
   }
 
   render(diffFiles: DiffFile[]): string {
+    const fileHtmlIds = renderUtils.getHtmlIds(diffFiles);
     const files = diffFiles
-      .map(file =>
+      .map((file, fileIndex) =>
         this.hoganUtils.render(
           baseTemplatesPath,
           'line',
           {
-            fileHtmlId: renderUtils.getHtmlId(file),
+            fileHtmlId: fileHtmlIds[fileIndex],
             oldName: file.oldName,
             newName: file.newName,
             fileName: renderUtils.filenameDiff(file),

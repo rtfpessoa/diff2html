@@ -271,6 +271,20 @@ export function getHtmlId(file: DiffFileName): string {
 }
 
 /**
+ * The html id of each file, where a repeated id gets a number, so the file list links to the right one. The same file
+ * comes more than once in a diff of several commits, such as from `git log -p`.
+ */
+export function getHtmlIds(files: DiffFileName[]): string[] {
+  const counts = new Map<string, number>();
+  return files.map(file => {
+    const id = getHtmlId(file);
+    const count = (counts.get(id) ?? 0) + 1;
+    counts.set(id, count);
+    return count === 1 ? id : `${id}-${count}`;
+  });
+}
+
+/**
  * Selects the correct icon name for the file
  */
 export function getFileIcon(file: DiffFile): string {
