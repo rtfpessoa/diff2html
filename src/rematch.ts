@@ -22,45 +22,52 @@ export type BestMatch = {
    TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
    */
 export function levenshtein(a: string, b: string): number {
-  if (a.length === 0) {
-    return b.length;
+  // A common prefix or suffix does not change the distance
+  let start = 0;
+  let endA = a.length;
+  let endB = b.length;
+  while (start < endA && start < endB && a.charCodeAt(start) === b.charCodeAt(start)) {
+    start++;
   }
-  if (b.length === 0) {
-    return a.length;
-  }
-
-  const matrix = [];
-
-  // Increment along the first column of each row
-  let i;
-  for (i = 0; i <= b.length; i++) {
-    matrix[i] = [i];
+  while (endA > start && endB > start && a.charCodeAt(endA - 1) === b.charCodeAt(endB - 1)) {
+    endA--;
+    endB--;
   }
 
-  // Increment each column in the first row
-  let j;
-  for (j = 0; j <= a.length; j++) {
-    matrix[0][j] = j;
+  const lengthA = endA - start;
+  const lengthB = endB - start;
+  if (lengthA === 0) {
+    return lengthB;
+  }
+  if (lengthB === 0) {
+    return lengthA;
   }
 
-  // Fill in the rest of the matrix
-  for (i = 1; i <= b.length; i++) {
-    for (j = 1; j <= a.length; j++) {
-      if (b.charAt(i - 1) === a.charAt(j - 1)) {
-        matrix[i][j] = matrix[i - 1][j - 1];
-      } else {
-        matrix[i][j] = Math.min(
-          matrix[i - 1][j - 1] + 1, // Substitution
-          Math.min(
-            matrix[i][j - 1] + 1, // Insertion
-            matrix[i - 1][j] + 1,
-          ),
-        ); // Deletion
-      }
+  // Keep one row of the matrix: row[j] is the distance between the first i characters of b and the first j of a
+  const row: number[] = new Array(lengthA + 1);
+  for (let j = 0; j <= lengthA; j++) {
+    row[j] = j;
+  }
+
+  for (let i = 1; i <= lengthB; i++) {
+    const codeB = b.charCodeAt(start + i - 1);
+    let diagonal = row[0];
+    row[0] = i;
+    for (let j = 1; j <= lengthA; j++) {
+      const above = row[j];
+      row[j] =
+        codeB === a.charCodeAt(start + j - 1)
+          ? diagonal
+          : Math.min(
+              diagonal, // Substitution
+              row[j - 1], // Insertion
+              above, // Deletion
+            ) + 1;
+      diagonal = above;
     }
   }
 
-  return matrix[b.length][a.length];
+  return row[lengthA];
 }
 
 // Text always has a distance of 1 to a blank value and less than 1 to other text. A blank pair ranks between the two, so
